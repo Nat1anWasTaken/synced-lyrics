@@ -1,0 +1,178 @@
+/**
+ * Every number in this file was measured from two 60 fps screen recordings of
+ * Apple Music on an iPhone (1206×2622 px, 3× scale, 402×874 pt), frame by frame.
+ *
+ * Lengths are in `em` of the lyric font size. Apple's lyric font is 34 pt, so
+ * 1 em = 34 pt on the phone; the component defaults to `font-size: 34px` and
+ * scales everything with it. Times are in seconds.
+ */
+
+/* ------------------------------------------------------------------ type */
+
+/** SF Pro at 34 pt. Measured stems and widths match CSS weight 640. */
+export const FONT_WEIGHT = 640;
+/**
+ * +0.25 pt of letter-spacing on top of SF's own size-specific tracking
+ * (word extents fit within ~1 device px when rendered at 34 px).
+ */
+export const LETTER_SPACING_EM = 0.25 / 34;
+/** Pitch between wrapped rows of the same lyric line: 41.19 pt. */
+export const ROW_HEIGHT_EM = 41.19 / 34;
+/** Space between two lyric lines (bottom of one to top of the next): 24.6 pt. */
+export const LINE_GAP_EM = 24.6 / 34;
+/** Text inset from the left and right edges: 32.3 pt. */
+export const PADDING_INLINE_EM = 32.3 / 34;
+/** Lines wrap at 85 % of the inset width (bracketed by 276.6–300.1 pt on a 337 pt column). */
+export const MAX_WIDTH_RATIO = 0.85;
+/**
+ * The active line's top edge sits 74.8 pt below the top of the lyrics view.
+ * (Screen y 237 pt; the view starts under the header at 163 pt.)
+ */
+export const ANCHOR_EM = 74.8 / 34;
+/** Lines fade in over the top 63.6 pt of the view and fade out over the bottom 160 pt. */
+export const FADE_TOP_EM = 63.6 / 34;
+export const FADE_BOTTOM_EM = 160 / 34;
+
+/* ------------------------------------------------------- romanization */
+
+/** Romanization row: SF Pro Semibold 20 pt, +0.27 pt letter-spacing. */
+export const ROMAN_SIZE_EM = 20 / 34;
+export const ROMAN_WEIGHT = 600;
+export const ROMAN_LETTER_SPACING_EM = 0.27 / 20; // em of the roman font
+/**
+ * Words with romanization are columns. The next column starts after
+ * whichever is longer: main text + 5.9 pt, or romanization + 12.7 pt
+ * (fit to 7 column positions, RMS 1 pt).
+ */
+export const ROMAN_MAIN_GAP_EM = 5.9 / 34;
+export const ROMAN_ROMAN_GAP_EM = 12.7 / 34;
+/** Roman baseline sits 28.04 pt below the main (Latin) baseline. */
+export const ROMAN_BASELINE_GAP_EM = 28.04 / 34;
+/** A row of main text plus its romanization is 71.1 pt tall. */
+export const ROMAN_ROW_HEIGHT_EM = 71.1 / 34;
+/**
+ * Hangul from Apple SD Gothic Neo sits 0.62 pt lower in a browser than on
+ * iOS relative to the SF baseline; words containing Hangul are nudged up.
+ */
+export const HANGUL_BASELINE_SHIFT_EM = -0.62 / 34;
+
+/* ---------------------------------------------------------- appearance */
+
+/**
+ * All text is white composited with `plus-lighter` (additive): regressing
+ * text pixels against the background gives slope ≈ 1.
+ */
+/** Unsung part of the active line: +0.337 × white. */
+export const UNSUNG_ALPHA = 0.337;
+/**
+ * Inactive lines: 0.165 × white, i.e. 0.49 of the unsung level
+ * (mean of 11 fits, 0.445–0.533). Constant for every distance from the active line.
+ */
+export const INACTIVE_OPACITY = 0.49;
+/** Inactive lines are drawn at 98 % size, anchored at their text edge. */
+export const INACTIVE_SCALE = 0.98;
+/**
+ * Gaussian blur σ of inactive lines (CSS `blur()` takes σ).
+ * Upcoming lines: 1.80, 2.73, 3.70, 3.9–4.2 pt for distance 1, 2, 3, ≥4.
+ * Lines already sung: 3.0 pt at distance 1.
+ */
+export function blurSigmaEm(distance: number): number {
+  if (distance === 0) return 0;
+  if (distance > 0) return Math.min(0.0265 + 0.0284 * distance, BLUR_MAX_EM);
+  return Math.min(0.0882 + 0.0284 * (-distance - 1), BLUR_MAX_EM);
+}
+export const BLUR_MAX_EM = 12.5 / 3 / 34;
+
+/* ---------------------------------------------------------- word fill */
+
+/**
+ * Sung text is revealed by a linear alpha ramp (unsung → white) that is
+ * 30 pt wide and trails the leading edge. The leading edge sweeps each
+ * syllable at constant speed from its start to its end time, then keeps
+ * going at the same speed until the ramp has left the word. The final
+ * word therefore isn't fully white when the line ends, as in the recording.
+ */
+export const FILL_RAMP_EM = 30 / 34;
+
+/**
+ * Sung words float up 2 pt. The lift follows the leading edge's progress
+ * through the word with exponential smoothing, τ = 0.415 s
+ * (fit RMS 0.16 device px over six words). Romanization does not lift.
+ */
+export const LIFT_EM = 2 / 34;
+export const LIFT_TAU = 0.415;
+
+/* ---------------------------------------------------------- scrolling */
+
+/**
+ * A transition fires when the active line ends, not when the next line
+ * begins. The next line moves to the active slot and waits there, unsung.
+ *
+ * Lines move on damped springs whose speed depends on the lead time
+ * Δ = (next line start − transition time):
+ *   response r = clamp(0.75 Δ, 0.48 s, 0.72 s), ω = 2π / r,
+ *   ζ = 0.90 − 0.4345 (r − 0.48)
+ * (fits: Δ 0.42 → ω 13.0, ζ 0.90; Δ 0.87 → ω 9.7, ζ 0.83; RMS < 0.7 px).
+ */
+export const SPRING_RESPONSE_MIN = 0.48;
+export const SPRING_RESPONSE_MAX = 0.72;
+export const SPRING_RESPONSE_PER_LEAD = 0.75;
+export function springFor(lead: number): { omega: number; zeta: number } {
+  const r = Math.min(Math.max(SPRING_RESPONSE_PER_LEAD * lead, SPRING_RESPONSE_MIN), SPRING_RESPONSE_MAX);
+  return { omega: (2 * Math.PI) / r, zeta: 0.9 - 0.4345 * (r - SPRING_RESPONSE_MIN) };
+}
+/** Each line starts moving 50 ms after the line above it, beginning with the line that just ended. */
+export const STAGGER = 0.05;
+/** Blur changes linearly over 0.12 s at the transition. */
+export const BLUR_DURATION = 0.12;
+/** Opacity and scale ease out (cubic) over 0.5 s at the transition. */
+export const STATE_DURATION = 0.5;
+
+/* ---------------------------------------------------------- interlude */
+
+/** Gaps at least this long show the three breathing dots. */
+export const INTERLUDE_MIN_GAP = 4;
+/** The dots hand over to the next line 0.42 s before it starts. */
+export const INTERLUDE_LEAD = 0.42;
+/** The dots row is 45 pt tall, followed by 20.17 pt of space. */
+export const DOTS_ROW_EM = 45 / 34;
+export const DOTS_GAP_EM = 20.17 / 34;
+/** Centre of the middle dot: 25.5 pt right of the text inset, 22.4 pt below the row top. */
+export const DOTS_CENTER_X_EM = 25.5 / 34;
+export const DOTS_CENTER_Y_EM = 22.4 / 34;
+/** Dot diameter breathes 10.9 ↔ 14.53 pt; centre spacing 18.48 ↔ 23.13 pt. */
+export const DOT_DIAMETER_MIN_EM = 10.9 / 34;
+export const DOT_DIAMETER_MAX_EM = 14.53 / 34;
+export const DOT_SPACING_MIN_EM = 18.48 / 34;
+export const DOT_SPACING_MAX_EM = 23.13 / 34;
+/** One breath (small → large → small) takes 4.3 s, starting small. */
+export const DOT_BREATH_PERIOD = 4.3;
+/** Unfilled dots are 0.1 × white; each fills linearly to white over a third of the fill window. */
+export const DOT_DIM_ALPHA = 0.1;
+/** The fill window starts 1.12 s in (at most 8 % of the gap) and ends 1.86 s before the hand-over. */
+export const DOT_FILL_DELAY = 1.12;
+export const DOT_FILL_DELAY_MAX_RATIO = 0.08;
+export const DOT_FILL_END_BEFORE = 1.86;
+/**
+ * Exit: swell to full size over [-1.28, -0.48] s, hold, then shrink to 65 %
+ * over the last 0.28 s (size = 1 − 0.35 u^1.45) while fading out over the
+ * last 0.15 s plus 0.02 s past the hand-over.
+ */
+export const DOT_SWELL_START = 1.28;
+export const DOT_SWELL_END = 0.48;
+export const DOT_EXIT_START = 0.28;
+export const DOT_EXIT_SCALE = 0.65;
+export const DOT_EXIT_POWER = 1.45;
+export const DOT_FADE_START = 0.15;
+export const DOT_FADE_END_AFTER = 0.02;
+
+/* -------------------------------------------------------- interaction */
+
+/** Pressed line: rounded rectangle 23.7 pt from the view's sides, 12 pt above/below the line, radius 15 pt. */
+export const HIGHLIGHT_INSET_EM = 23.7 / 34;
+export const HIGHLIGHT_PAD_Y_EM = 12 / 34;
+export const HIGHLIGHT_RADIUS_EM = 15 / 34;
+export const HIGHLIGHT_ALPHA = 0.07;
+export const HIGHLIGHT_FADE = 0.25;
+/** After the user scrolls by hand, auto-follow resumes after this idle time. */
+export const MANUAL_SCROLL_IDLE = 3;

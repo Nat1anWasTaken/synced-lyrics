@@ -1,0 +1,67 @@
+# Checks every push and pull request. On main, semantic-release then reads the
+# Conventional Commit messages since the last release, picks the next version
+# (fix → patch, feat → minor, BREAKING CHANGE → major), publishes to npm and
+# creates a GitHub release with generated notes. Commits like docs:, chore: or
+# test: don't release anything.
+#
+# npm authentication, in order of preference:
+#   1. Trusted publishing (OIDC): on npmjs.com, package settings → Trusted
+#      publisher → GitHub Actions, user "Nat1anWasTaken", repository
+#      "synced-lyrics", workflow "release.yml". No secret needed.
+#   2. An NPM_TOKEN repository secret (granular token with publish rights),
+#      used only when trusted publishing isn't set up, e.g. for the very first
+#      release of the package.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run smoke
+      - run: npm run lint:package
+
+  release:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write # tags and GitHub releases
+      issues: write # comment on issues fixed by a release
+      pull-requests: write # comment on pull requests included in a release
+      id-token: write # npm trusted publishing (OIDC) and provenance
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # semantic-release needs the full history and tags
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm audit signatures
+      - run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}

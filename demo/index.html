@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>am-lyrics demo</title>
+<link rel="icon" href="data:," />
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Noto Sans", sans-serif; }
+  body { display: grid; place-items: center; gap: 16px; padding: 24px; box-sizing: border-box; }
+  .phone {
+    position: relative; width: 402px; height: 760px; border-radius: 44px; overflow: hidden;
+    background: radial-gradient(120% 80% at 20% 10%, #6b4a1f 0%, #3a2610 45%, #1d140a 100%);
+    box-shadow: 0 30px 80px rgba(0,0,0,.5);
+  }
+  .phone::before {
+    content: ""; position: absolute; inset: -20%;
+    background: radial-gradient(40% 40% at 70% 70%, rgba(150, 100, 40, .55), transparent 70%),
+                radial-gradient(35% 35% at 25% 60%, rgba(60, 40, 20, .7), transparent 70%);
+    filter: blur(40px); animation: drift 18s ease-in-out infinite alternate;
+  }
+  @keyframes drift { to { transform: translate(6%, -5%) rotate(8deg); } }
+  am-lyrics { position: absolute; inset: 70px 0 0 0; height: auto; }
+  .controls { display: flex; gap: 12px; align-items: center; width: 402px; }
+  .controls input[type=range] { flex: 1; }
+  button { background: #2a2a2a; color: #eee; border: 1px solid #444; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  code { color: #aaa; }
+</style>
+</head>
+<body>
+  <div class="phone">
+    <am-lyrics id="lyrics" autoplay></am-lyrics>
+  </div>
+  <div class="controls">
+    <button id="toggle">Pause</button>
+    <input id="scrub" type="range" min="0" max="56" step="0.01" value="0" />
+    <code id="time">0:00.0</code>
+  </div>
+  <script type="module">
+    import '../dist/index.js';
+    import { SAMPLE } from './sample.js';
+
+    const el = document.getElementById('lyrics');
+    const scrub = document.getElementById('scrub');
+    const time = document.getElementById('time');
+    const toggle = document.getElementById('toggle');
+    el.lyrics = SAMPLE;
+
+    toggle.onclick = () => {
+      el.playing = !el.playing;
+    };
+    scrub.oninput = () => (el.currentTime = +scrub.value);
+    el.addEventListener('lineclick', (e) => console.log('lineclick', e.detail));
+    const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+    (function tick() {
+      const t = el.currentTime;
+      if (t > 56) el.currentTime = 0;
+      if (document.activeElement !== scrub) scrub.value = t;
+      time.textContent = fmt(t);
+      toggle.textContent = el.playing ? 'Pause' : 'Play';
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

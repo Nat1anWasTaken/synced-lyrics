@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.test-build/
+.harness
+.DS_Store
+*.tgz
+# Screen recordings used to measure the animations; never commit them.
+*.mp4
+*.MP4
+*.mov
+*.MOV

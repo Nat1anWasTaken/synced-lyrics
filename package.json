@@ -1,0 +1,96 @@
+{
+  "name": "synced-lyrics",
+  "version": "0.0.0-development",
+  "description": "Apple Music style time-synced lyrics (word fill, spring scrolling, blur, interlude dots) as a framework-agnostic web component, with React and Svelte bindings.",
+  "keywords": [
+    "lyrics",
+    "synced-lyrics",
+    "karaoke",
+    "lrc",
+    "ttml",
+    "web-component",
+    "custom-element",
+    "react",
+    "svelte",
+    "apple-music"
+  ],
+  "author": "Nat1anWasTaken",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nat1anWasTaken/synced-lyrics.git"
+  },
+  "homepage": "https://github.com/Nat1anWasTaken/synced-lyrics#readme",
+  "bugs": {
+    "url": "https://github.com/Nat1anWasTaken/synced-lyrics/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/types/index.d.ts",
+  "unpkg": "./dist/synced-lyrics.iife.js",
+  "jsdelivr": "./dist/synced-lyrics.iife.js",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./element": {
+      "types": "./dist/types/element.d.ts",
+      "default": "./dist/element.js"
+    },
+    "./react": {
+      "types": "./dist/types/bindings/react.d.ts",
+      "default": "./dist/react.js"
+    },
+    "./svelte": {
+      "types": "./dist/types/bindings/svelte.d.ts",
+      "default": "./dist/svelte.js"
+    },
+    "./svelte/AmLyrics.svelte": {
+      "types": "./dist/AmLyrics.svelte.d.ts",
+      "svelte": "./dist/AmLyrics.svelte",
+      "default": "./dist/AmLyrics.svelte"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs && tsc -p tsconfig.json --emitDeclarationOnly",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node scripts/test.mjs",
+    "lint:package": "publint --strict --pack npm && attw --pack . --profile esm-only",
+    "smoke": "node scripts/smoke.mjs",
+    "prepack": "npm run build",
+    "dev": "node scripts/build.mjs --watch & npx --yes http-server -c-1 -p 5173 ."
+  },
+  "peerDependencies": {
+    "react": ">=17",
+    "svelte": ">=4"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "svelte": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.25.0",
+    "publint": "^0.3.25",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "semantic-release": "^26.0.2",
+    "svelte": "^5.61.1",
+    "typescript": "^5.7.0"
+  }
+}
