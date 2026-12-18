@@ -3,8 +3,9 @@
  * Apple Music on an iPhone (1206×2622 px, 3× scale, 402×874 pt), frame by frame.
  *
  * Lengths are in `em` of the lyric font size. Apple's lyric font is 34 pt, so
- * 1 em = 34 pt on the phone; the component defaults to `font-size: 34px` and
- * scales everything with it. Times are in seconds.
+ * 1 em = 34 pt on the phone. The component scales everything with its font
+ * size, which by default follows its box and is 34 px in the phone's 402 × 711
+ * lyrics view (see `STYLES` in styles.ts). Times are in seconds.
  */
 
 /* ------------------------------------------------------------------ type */

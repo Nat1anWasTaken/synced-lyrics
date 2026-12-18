@@ -32,6 +32,8 @@ import {
   LINE_GAP_EM,
   MANUAL_SCROLL_IDLE,
   ROMAN_BASELINE_GAP_EM,
+  ROMAN_ROW_HEIGHT_EM,
+  ROW_HEIGHT_EM,
   STAGGER,
   STATE_DURATION,
   UNSUNG_ALPHA,
@@ -39,6 +41,7 @@ import {
   springFor,
 } from './constants.js';
 import { normalizeLyrics } from './parse.js';
+import { animateCurve, sampleTrack, type Track } from './sample.js';
 import { easeInOutSine, easeOutCubic, linear, SpringValue, Tween } from './spring.js';
 import { STYLES } from './styles.js';
 import type { LyricLine, Lyrics, LyricsInput, LyricSyllable } from './types.js';
@@ -60,8 +63,10 @@ export interface RendererOptions {
   /** Run the renderer's own requestAnimationFrame loop. Default true; set false and call `renderFrame()` yourself. */
   autoFrame?: boolean;
   /**
-   * Run word fills, lifts and the interlude dots as Web Animations on the
-   * compositor (GPU), so the main thread sleeps between line changes.
+   * Run line motion (springs, fades, blur), word fills, lifts and the
+   * interlude dots as Web Animations on the compositor (GPU). The main thread
+   * then only wakes when a line changes, and the compositor draws every frame
+   * at the display's refresh rate even when the page's main thread is busy.
    * Default true. Falls back to per-frame updates when false or unsupported.
    */
   compositor?: boolean;
@@ -118,6 +123,12 @@ interface Item {
   end: number;
   /** Media time at which this item stops being the active one. */
   handover: number;
+  /** Earliest media time at which any of its words (background vocals included) starts filling. */
+  sungFrom: number;
+  /** Height and syllable positions are estimates until the line is measured near the view. */
+  stale: boolean;
+  /** Not positioned yet: the first layout puts it in place instead of springing it there. */
+  fresh: boolean;
   align: 'start' | 'end';
   words: Word[];
   bgWords: Word[];
@@ -140,8 +151,33 @@ interface Item {
   liftDecay: { at: number; from: number[] } | null;
   /** Compositor animations owned by the item itself (interlude dots). */
   anims: TimedAnim[];
-  written: { transform: string; filter: string; opacity: string };
+  written: { translate: string; scale: string; filter: string; opacity: string };
+  /** Compositor animations of the line's own motion, per channel (wall-clock timed). */
+  ch: Record<Chan, Channel>;
+  /** Wall time by which a deferred channel must be rebuilt (0: none). */
+  defer: number;
 }
+
+/** Position (translate), scale, opacity, blur. */
+type Chan = 'y' | 's' | 'o' | 'b';
+const CHANS: Chan[] = ['y', 's', 'o', 'b'];
+
+interface Channel {
+  a: Animation | null;
+  /** Version of the trajectory the channel shows ('' = not built). */
+  v: string;
+  /** Wall time at which `a` ends. */
+  end: number;
+  /** Start of a delayed spring segment included in `a` (−∞: none). */
+  pendingAt: number;
+}
+
+const emptyChannels = (): Record<Chan, Channel> => ({
+  y: { a: null, v: '', end: 0, pendingAt: -Infinity },
+  s: { a: null, v: '', end: 0, pendingAt: -Infinity },
+  o: { a: null, v: '', end: 0, pendingAt: -Infinity },
+  b: { a: null, v: '', end: 0, pendingAt: -Infinity },
+});
 
 /* ---------------------------------------------------------------- clock */
 
@@ -197,6 +233,22 @@ class Clock {
 }
 
 const defaultNow = () => performance.now() / 1000;
+/**
+ * Tolerances for compositor curves. Position 0.01 px; scale 2e-5 (0.01 px
+ * across a 500 px line); opacity 1/2048 (an eighth of an 8-bit step).
+ */
+const Y_TOL = [0.01];
+const SCALE_TOL = [2e-5];
+/** A delayed spring is handed to the compositor this long (s) before it starts. */
+const MOTION_LEAD = 0.05;
+/** A line's fill is handed to the compositor this long (media s) before the line starts. */
+const FILL_LEAD = 0.06;
+const OPACITY_TOL = [1 / 2048];
+const BLUR_TOL = [0.005];
+/** Lift in px. */
+const LIFT_TOL = [0.002];
+/** Dot centre px, scale (of a 15 px dot), opacity. */
+const DOT_TOL = [0.005, 1e-4, 1 / 2048];
 const HANGUL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/;
 /** Scripts written without spaces, where every character is its own word. */
 const IDEO = /[\u2e80-\u2fdf\u3000-\u303f\u3040-\u30ff\u3100-\u312f\u31a0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/;
@@ -241,9 +293,12 @@ function smoothRamp(t: number, t0: number, t1: number, tau: number): number {
 /**
  * Framework-agnostic Apple Music lyrics renderer.
  *
- * Every frame it reads the clock once and writes only transforms, opacity
- * and filter values, which the browser composites on the GPU without layout
- * or paint. The loop stops when nothing moves and playback is paused.
+ * All motion is closed-form (springs, tweens, fill and dot curves of media
+ * time). By default it is handed to the GPU compositor as Web Animations, so
+ * the main thread only wakes when a line changes. With `compositor: false`, while
+ * scrolling by hand, or with a custom clock, the same model is evaluated every
+ * frame instead. Either way only transforms, opacity and filter change, which
+ * need no layout or paint. Nothing runs while paused and still.
  */
 export class LyricsRenderer extends EventTarget {
   readonly element: HTMLDivElement;
@@ -263,6 +318,12 @@ export class LyricsRenderer extends EventTarget {
   private width = 0;
   private height = 0;
   private anchorPx = 0;
+  /** Probe width (1 em) at the last measure. */
+  private probeW = 0;
+  /** Px values that follow the font size (see `measure`). */
+  private readonly dynStyle: HTMLStyleElement;
+  /** Tracks the font size and anchor for the resize observer (see `.aml-probe`). */
+  private readonly probe: HTMLDivElement;
   private manualOffset = 0;
   private manualUntil = -1;
   private manual = false;
@@ -295,6 +356,7 @@ export class LyricsRenderer extends EventTarget {
     this.element.style.cssText = 'position:relative;width:100%;height:100%;';
     const style = doc.createElement('style');
     style.textContent = STYLES;
+    this.dynStyle = doc.createElement('style');
     this.viewport = doc.createElement('div');
     this.viewport.className = 'aml-viewport';
     this.viewport.setAttribute('part', 'viewport');
@@ -303,8 +365,10 @@ export class LyricsRenderer extends EventTarget {
     this.srList = doc.createElement('ol');
     this.srList.className = 'aml-sr';
     this.srList.setAttribute('aria-label', 'Lyrics');
-    this.viewport.append(this.highlight);
-    this.element.append(style, this.viewport, this.srList);
+    this.probe = doc.createElement('div');
+    this.probe.className = 'aml-probe';
+    this.viewport.append(this.highlight, this.probe);
+    this.element.append(style, this.dynStyle, this.viewport, this.srList);
     const mq = doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)');
     if (mq) {
       this.reducedMotion = mq.matches;
@@ -314,6 +378,7 @@ export class LyricsRenderer extends EventTarget {
 
     this.resizeObs = new ResizeObserver(() => this.onResize());
     this.resizeObs.observe(this.viewport);
+    this.resizeObs.observe(this.probe);
     this.viewport.addEventListener('wheel', this.onWheel, { passive: false });
     this.viewport.addEventListener('pointerdown', this.onPointerDown);
     this.viewport.addEventListener('pointermove', this.onPointerMove);
@@ -420,6 +485,7 @@ export class LyricsRenderer extends EventTarget {
     if (this.wakeTimer) clearTimeout(this.wakeTimer);
     for (const ta of this.live) ta.a.cancel();
     this.live.clear();
+    for (const it of this.items) this.cancelMotion(it);
     this.resizeObs?.disconnect();
     this.attachMedia(null);
     const doc = this.element.ownerDocument;
@@ -434,6 +500,7 @@ export class LyricsRenderer extends EventTarget {
     const old = new Map<LyricLine | null, Item>();
     for (const it of this.items) {
       if (keepPositions && it.line) old.set(it.line, it);
+      this.cancelMotion(it);
       it.el.remove();
     }
     for (const ta of this.live) ta.a.cancel();
@@ -464,14 +531,18 @@ export class LyricsRenderer extends EventTarget {
     this.invalidateLayout();
   }
 
-  private makeItemBase(el: HTMLElement): Pick<Item, 'y' | 'blur' | 'opacity' | 'scale' | 'written' | 'hidden'> {
+  private makeItemBase(el: HTMLElement): Pick<Item, 'y' | 'blur' | 'opacity' | 'scale' | 'written' | 'hidden' | 'ch' | 'defer' | 'stale' | 'fresh'> {
     return {
       y: new SpringValue(0),
       blur: new Tween(0, linear),
       opacity: new Tween(INACTIVE_OPACITY, easeOutCubic),
       scale: new Tween(INACTIVE_SCALE, easeOutCubic),
-      written: { transform: '', filter: '', opacity: '' },
+      written: { translate: '', scale: '', filter: '', opacity: '' },
+      stale: true,
+      fresh: true,
       hidden: el.classList.contains('aml-hidden'),
+      ch: emptyChannels(),
+      defer: 0,
     };
   }
 
@@ -495,6 +566,7 @@ export class LyricsRenderer extends EventTarget {
       start,
       end: nextStart,
       handover: Math.max(start, nextStart - INTERLUDE_LEAD),
+      sungFrom: start,
       align: 'start',
       words: [],
       bgWords: [],
@@ -540,6 +612,7 @@ export class LyricsRenderer extends EventTarget {
     el.setAttribute('aria-hidden', 'true');
     const base = this.makeItemBase(el);
     if (prev) {
+      base.fresh = false;
       base.y = prev.y;
       base.blur = prev.blur;
       base.opacity = prev.opacity;
@@ -552,6 +625,7 @@ export class LyricsRenderer extends EventTarget {
       start: line.start,
       end: line.end,
       handover: line.end,
+      sungFrom: Math.min(line.start, ...[...line.syllables, ...(line.background ?? [])].map((x) => x.start)),
       align,
       words,
       bgWords,
@@ -668,11 +742,32 @@ export class LyricsRenderer extends EventTarget {
     this.kick();
   };
 
+  /**
+   * Re-measure when the view's size, the font size or the anchor changes (all
+   * reported by the resize observer). Resize observers run after layout and
+   * before paint, so laying the lyrics out right here keeps them in step with
+   * their container while it is resized, instead of a frame behind.
+   */
   private onResize(): void {
     const r = this.viewport.getBoundingClientRect();
-    if (r.width !== this.width || r.height !== this.height) this.invalidateLayout();
+    const p = this.probe.getBoundingClientRect();
+    if (r.width === this.width && r.height === this.height && p.width === this.probeW && p.height === this.anchorPx) return;
+    this.needsLayout = true;
+    if (this.opts.autoFrame && !this.suspended && !this.destroyed && this.items.length) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      this.renderFrame();
+    } else this.kick();
   }
 
+  /**
+   * Measure what every line shares (view size, font size, anchor,
+   * romanization offset). Line heights and syllable positions are measured
+   * lazily, for the lines that can be seen soon (`measureNear`): after a
+   * resize or font-size change only about a screenful of lines is laid out,
+   * however long the song. The others keep their previous size, scaled with
+   * the font, until they come near the view.
+   */
   private measure(): void {
     const vp = this.viewport;
     const r = vp.getBoundingClientRect();
@@ -680,17 +775,18 @@ export class LyricsRenderer extends EventTarget {
     this.height = r.height;
     const cs = getComputedStyle(vp);
     this.em = parseFloat(cs.fontSize) || 34;
-    const anchorProbe = this.element.ownerDocument.createElement('div');
-    anchorProbe.style.cssText = 'position:absolute;top:0;left:0;height:var(--aml-anchor);width:0;visibility:hidden';
-    vp.append(anchorProbe);
-    this.anchorPx = anchorProbe.getBoundingClientRect().height;
-    anchorProbe.remove();
-
+    const p = this.probe.getBoundingClientRect();
+    this.probeW = p.width;
+    this.anchorPx = p.height;
+    // Romanization: put the roman baseline 28.04 pt below the main baseline.
+    const romanDy = this.placeRomanRow();
     // The fill ramp has the same absolute width in the main and romanization rows, so pin it in px.
-    vp.style.setProperty('--aml-fw', `${(FILL_RAMP_EM * this.em).toFixed(3)}px`);
-    vp.classList.add('aml-measuring');
-    // Romanization: put the roman baseline 26.43 pt below the main baseline.
-    this.placeRomanRow();
+    // These go in their own style sheet, on just the elements that use them: an inherited custom
+    // property on the viewport would restyle every element of the lyrics.
+    const dyn =
+      `.aml-fill .aml-m{--aml-fw:${(FILL_RAMP_EM * this.em).toFixed(3)}px}` + `.aml-r>.aml-roman{--aml-roman-dy:${romanDy.toFixed(3)}px}`;
+    if (this.dynStyle.textContent !== dyn) this.dynStyle.textContent = dyn;
+    const k = this.em / (this.measuredEm || this.em);
     for (const it of this.items) {
       if (it.kind === 'interlude') {
         this.dropAnims(it.anims);
@@ -699,21 +795,100 @@ export class LyricsRenderer extends EventTarget {
         it.gap = DOTS_GAP_EM * this.em;
         continue;
       }
-      if (it.bgEl) it.el.classList.remove('aml-collapsed');
-      it.heightWithBg = it.el.getBoundingClientRect().height;
-      if (it.bgEl) {
-        it.el.classList.add('aml-collapsed');
-        it.height = it.el.getBoundingClientRect().height;
-      } else it.height = it.heightWithBg;
       it.gap = LINE_GAP_EM * this.em;
-      for (const seg of it.segs) this.measureSegment(seg);
+      if (it.height) {
+        // Estimate until measured: same rows, new font size.
+        it.height *= k;
+        it.heightWithBg *= k;
+      } else {
+        it.height = it.heightWithBg = (it.el.classList.contains('aml-romanized') ? ROMAN_ROW_HEIGHT_EM : ROW_HEIGHT_EM) * this.em;
+      }
+      it.stale = true;
+      for (const seg of it.segs) this.dropAnims(seg.anims);
     }
-    vp.classList.remove('aml-measuring');
-    for (const it of this.items) if (it.bgEl) it.el.classList.toggle('aml-collapsed', !it.fill);
+    this.measuredEm = this.em;
     this.needsLayout = false;
   }
 
-  private placeRomanRow(): void {
+  /** Font size the current height estimates are based on. */
+  private measuredEm = 0;
+
+  /**
+   * Measure the stale lines whose resting place is within about a screen of
+   * the view when item `anchor` is active, and those that scroll past on the
+   * way from item `from` (a seek). Returns whether any was measured.
+   */
+  private measureNear(anchor: number, from = anchor): boolean {
+    if (!this.items.some((it) => it.stale)) return false;
+    this.computeTops();
+    const H = this.height;
+    const lo = Math.min(anchor, from);
+    const hi = Math.max(anchor, from);
+    const list: Item[] = [];
+    this.items.forEach((it, i) => {
+      if (!it.stale) return;
+      const y = this.targetY(it, anchor);
+      if ((y + it.heightWithBg > -H && y < 2 * H) || (i >= lo && i <= hi)) list.push(it);
+    });
+    if (!list.length) return false;
+    this.measureLines(list);
+    return true;
+  }
+
+  /**
+   * Measure line heights and syllable positions of `lines`. All reads come
+   * first, with the lines laid out as at rest (untransformed, background
+   * vocals expanded), then all writes, so the browser lays them out a couple
+   * of times however many there are.
+   */
+  private measureLines(lines: Item[]): void {
+    for (const it of lines) {
+      it.el.classList.add('aml-meas');
+      if (it.bgEl) it.el.classList.remove('aml-collapsed');
+    }
+    for (const it of lines) {
+      it.heightWithBg = it.el.getBoundingClientRect().height;
+      // Background vocals are measured while shown (collapsed they have no width).
+      for (const seg of it.segs) this.measureSegment(seg);
+    }
+    for (const it of lines) if (it.bgEl) it.el.classList.add('aml-collapsed');
+    for (const it of lines) it.height = it.bgEl ? it.el.getBoundingClientRect().height : it.heightWithBg;
+    // Writes.
+    for (const it of lines) {
+      for (const seg of it.segs) {
+        this.dropAnims(seg.anims);
+        seg.m.style.setProperty('--w', `${seg.width.toFixed(3)}px`);
+      }
+      it.el.classList.remove('aml-meas');
+      if (it.bgEl) it.el.classList.toggle('aml-collapsed', !it.fill);
+      it.stale = false;
+    }
+  }
+
+  /**
+   * While the reader scrolls by hand, measure stale lines as they come near
+   * and move the lines beyond them by however much their size changed.
+   */
+  private measureWhileScrolling(now: number): void {
+    if (!this.items.some((it) => it.stale)) return;
+    const before = this.items.map((it) => this.targetY(it, this.active));
+    const H = this.height;
+    const list = this.items.filter((it) => {
+      if (!it.stale) return false;
+      const y = it.y.value(now);
+      return y + it.heightWithBg > -H && y < 2 * H;
+    });
+    if (!list.length) return;
+    this.measureLines(list);
+    this.computeTops();
+    this.items.forEach((it, i) => {
+      const d = this.targetY(it, this.active) - before[i];
+      if (Math.abs(d) > 1e-6) it.y.shift(d, now);
+    });
+  }
+
+  /** Offset that puts the roman baseline 28.04 pt below the main baseline, in px. */
+  private placeRomanRow(): number {
     const doc = this.element.ownerDocument;
     const w = doc.createElement('span');
     w.className = 'aml-w aml-r';
@@ -732,22 +907,21 @@ export class LyricsRenderer extends EventTarget {
     main.append('Hg', p1);
     roman.append('Hg', p2);
     w.append(main, roman);
-    this.viewport.style.setProperty('--aml-roman-dy', '0px');
+    roman.style.setProperty('--aml-roman-dy', '0px');
     this.viewport.append(w);
     const top = w.getBoundingClientRect().top;
     const b1 = p1.getBoundingClientRect().top - top;
     const b2 = p2.getBoundingClientRect().top - top;
     w.remove();
     const want = b1 + ROMAN_BASELINE_GAP_EM * this.em;
-    this.viewport.style.setProperty('--aml-roman-dy', `${(want - b2).toFixed(3)}px`);
+    return want - b2;
   }
 
+  /** Reads only; `measure` writes the results. */
   private measureSegment(s: Segment): void {
-    this.dropAnims(s.anims);
     const t = s.t;
     const rect = t.getBoundingClientRect();
     s.width = rect.width;
-    s.m.style.setProperty('--w', `${s.width.toFixed(3)}px`);
     const doc = this.element.ownerDocument;
     const range = doc.createRange();
     const len = s.text.length;
@@ -832,6 +1006,7 @@ export class LyricsRenderer extends EventTarget {
     const playing = this.clock.isPlaying();
     const rate = this.playbackRate || 1;
     const t = this.clock.time(now) + this.opts.timeOffset;
+    this.clockAt = now;
     const idx = this.findActive(t);
     if (idx !== this.active) this.transition(this.active, idx, t, now, playing, rate);
     else this.refreshStates(now, t, idx - 3, idx + 4);
@@ -841,8 +1016,8 @@ export class LyricsRenderer extends EventTarget {
 
     let busy = this.render(t, now);
     busy = this.updateHighlight(now) || busy;
-    if (busy || this.manual || (playing && !this.waapi)) this.kick();
-    else if (playing) this.sleepUntilNextEvent(t, rate);
+    if (busy || (playing && !this.waapi)) this.kick();
+    else this.sleep(t, now, playing, rate);
     return busy;
   }
 
@@ -853,29 +1028,61 @@ export class LyricsRenderer extends EventTarget {
   }
 
   /**
-   * While only compositor animations are running, sleep until the next
-   * moment that needs the main thread: the active line's hand-over or a
-   * nearby line starting or ending.
+   * Line motion runs on the compositor when Web Animations are available, the
+   * wall clock is `performance.now()` (the document timeline's clock) and the
+   * reader isn't scrolling by hand (which follows the pointer every frame).
    */
-  private sleepUntilNextEvent(t: number, rate: number): void {
-    let next = Infinity;
-    const lo = Math.max(0, this.active - 2);
-    const hi = Math.min(this.items.length, this.active + 4);
-    for (let i = lo; i < hi; i++) {
-      const it = this.items[i];
-      for (const x of [it.start, it.end, it.handover]) if (x > t + 1e-4 && x < next) next = x;
+  private get motionOnCompositor(): boolean {
+    return this.waapi && this.opts.now === defaultNow && !this.manual;
+  }
+
+  /**
+   * While only compositor animations are running, sleep until the next
+   * moment that needs the main thread: the active line's hand-over, a
+   * nearby line starting or ending, line motion finishing, or the end of
+   * manual scrolling.
+   */
+  private sleep(t: number, now: number, playing: boolean, rate: number): void {
+    let ms = Infinity;
+    if (playing) {
+      const r = Math.max(rate, 1e-3);
+      const lo = Math.max(0, this.active - 2);
+      const hi = Math.min(this.items.length, this.active + 4);
+      // Wake a few ms before each event; before a line starts, early enough to hand its fill to the compositor.
+      const wake = (x: number, lead: number) => {
+        if (x <= t + 1e-4) return;
+        let w = (x - t) / r - lead;
+        if (w <= 0) w = Math.max(0, (x - t) / r - 0.008);
+        ms = Math.min(ms, w * 1000);
+      };
+      for (let i = lo; i < hi; i++) {
+        const it = this.items[i];
+        wake(it.start, 0.008);
+        if (it.fill && it.segs.length && !it.segs[0].anims.length) wake(it.sungFrom, FILL_LEAD);
+        wake(it.end, 0.008);
+        wake(it.handover, 0.008);
+      }
     }
-    if (!Number.isFinite(next)) return;
-    const ms = Math.max(0, ((next - t) / Math.max(rate, 1e-3)) * 1000 - 8);
+    // Wake when line motion has settled (to cull lines that came to rest off screen) and before deferred channels start.
+    let motionEnd = 0;
+    let defer = Infinity;
+    for (const it of this.items) {
+      for (const c of CHANS) if (it.ch[c].a && it.ch[c].end > motionEnd) motionEnd = it.ch[c].end;
+      if (it.defer) defer = Math.min(defer, it.defer);
+    }
+    if (motionEnd > now) ms = Math.min(ms, (motionEnd - now) * 1000 + 1);
+    if (Number.isFinite(defer)) ms = Math.min(ms, Math.max(0, (defer - now) * 1000));
+    if (this.manual) ms = Math.min(ms, Math.max(0, (this.manualUntil - now) * 1000) + 1);
     if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    this.wakeTimer = 0;
+    if (!Number.isFinite(ms)) return;
     this.wakeTimer = setTimeout(() => {
       this.wakeTimer = 0;
       this.kick();
     }, ms);
   }
 
-  private trackAnim(el: Element, keyframes: Keyframe[], durationMs: number, t0: number): TimedAnim {
-    const a = el.animate(keyframes, { duration: Math.max(1, durationMs), fill: 'both', easing: 'linear' });
+  private trackAnim(a: Animation, t0: number): TimedAnim {
     const ta = { a, t0 };
     this.live.add(ta);
     return ta;
@@ -895,29 +1102,50 @@ export class LyricsRenderer extends EventTarget {
       clearTimeout(this.wakeTimer);
       this.wakeTimer = 0;
     }
-    const t = this.clock.time(this.opts.now()) + this.opts.timeOffset;
+    const now = this.opts.now();
+    this.clockAt = now;
+    const t = this.clock.time(now) + this.opts.timeOffset;
     const playing = this.clock.isPlaying();
     const rate = this.playbackRate || 1;
     for (const ta of this.live) this.syncAnim(ta, t, playing, rate);
     this.kick();
   };
 
+  /** Wall time (s) at which the media time passed to `syncAnim` was read. */
+  private clockAt = 0;
+
+  /**
+   * Put a media-timed animation at media time `t` (read at wall time
+   * `clockAt`). While playing, the start time is pinned on the document
+   * timeline, so the compositor shows exactly the media time of each frame
+   * it draws, however late in the frame this code runs.
+   */
   private syncAnim(ta: TimedAnim, t: number, playing: boolean, rate: number): void {
     const a = ta.a;
     if (a.playbackRate !== rate) a.playbackRate = rate;
+    const ct = (t - ta.t0) * 1000;
+    if (playing && this.opts.now === defaultNow) {
+      a.startTime = this.clockAt * 1000 - ct / rate;
+      return;
+    }
     if (playing) {
       if (a.playState !== 'running') a.play();
     } else if (a.playState !== 'paused') a.pause();
-    a.currentTime = (t - ta.t0) * 1000;
+    a.currentTime = ct;
   }
 
   /** Correct compositor animations that drifted from a media element's clock. */
   private checkDrift(): void {
     if (!this.live.size) return;
-    const t = this.clock.time(this.opts.now()) + this.opts.timeOffset;
+    const now = this.opts.now();
+    const t = this.clock.time(now) + this.opts.timeOffset;
+    const rate = this.playbackRate || 1;
+    // An animation's current time is taken at the timeline's time (the last frame), not at `now`.
+    const tl = this.element.ownerDocument.timeline?.currentTime;
+    const lag = this.opts.now === defaultNow && typeof tl === 'number' && this.clock.isPlaying() ? now - tl / 1000 : 0;
     for (const ta of this.live) {
       const ct = ta.a.currentTime;
-      if (typeof ct === 'number' && Math.abs(ct / 1000 - (t - ta.t0)) > 0.012) {
+      if (typeof ct === 'number' && Math.abs(ct / 1000 - (t - lag * rate - ta.t0)) > 0.012) {
         this.resync();
         return;
       }
@@ -933,46 +1161,47 @@ export class LyricsRenderer extends EventTarget {
    * thread idle while the line is sung.
    */
   private startFillAnims(it: Item, t: number): void {
+    if (it.stale) this.measureLines([it]);
     const ramp = FILL_RAMP_EM * this.em;
     const liftPx = this.reducedMotion ? 0 : LIFT_EM * this.em;
     const playing = this.clock.isPlaying();
     const rate = this.playbackRate || 1;
-    type Track = { el: HTMLElement; prop: 'transform' | 'translate'; pts: [number, string][]; seg: Segment };
-    const tracks: Track[] = [];
+    type FillTrack = { el: HTMLElement; prop: string; fmt: (v: number) => string; digits: number; tr: Track; seg: Segment };
+    const tracks: FillTrack[] = [];
     for (const w of it.words.concat(it.bgWords)) {
       for (const s of w.segments) {
         this.dropAnims(s.anims);
+        // Static styles from while paused give way to the animations.
+        s.p = Number.NaN;
+        s.lift = Number.NaN;
+        s.m.style.transform = '';
+        s.t.style.transform = '';
         const pts = this.edgeKeyframes(s, ramp);
         if (!pts.length) continue;
-        tracks.push({ el: s.m, prop: 'transform', seg: s, pts: pts.map(([tt, p]) => [tt, `translate3d(${p.toFixed(2)}px,0,0)`]) });
-        tracks.push({ el: s.t, prop: 'transform', seg: s, pts: pts.map(([tt, p]) => [tt, `translate3d(${(-p).toFixed(2)}px,0,0)`]) });
-        if (s.lifts && it.synced) {
-          // The lift is a smoothed ramp; sample it at 30 Hz.
+        const edge: Track = { times: pts.map((q) => q[0]), values: pts.map((q) => q[1]) };
+        const back: Track = { times: edge.times, values: edge.values.map((v) => -v) };
+        tracks.push({ el: s.m, prop: 'transform', fmt: (v) => `translate3d(${v}px,0,0)`, digits: 3, tr: edge, seg: s });
+        tracks.push({ el: s.t, prop: 'transform', fmt: (v) => `translate3d(${v}px,0,0)`, digits: 3, tr: back, seg: s });
+        if (s.lifts && it.synced && liftPx > 0) {
+          // The lift is a smoothed ramp: sample it to within 0.002 px.
           const l0 = w.start;
           const l1 = w.end + 6 * LIFT_TAU;
-          const n = Math.max(8, Math.ceil((l1 - l0) * 30));
-          const lp: [number, string][] = [];
-          for (let k = 0; k <= n; k++) {
-            const tt = l0 + ((l1 - l0) * k) / n;
-            lp.push([tt, `0px ${(-liftPx * smoothRamp(tt, w.start, w.end, LIFT_TAU)).toFixed(3)}px`]);
-          }
-          tracks.push({ el: s.m, prop: 'translate', seg: s, pts: lp });
+          const lift = sampleTrack(l0, l1, 1 / 240, (x, o, k) => (o[k] = -liftPx * smoothRamp(x, w.start, w.end, LIFT_TAU)), LIFT_TOL);
+          tracks.push({ el: s.m, prop: 'translate', fmt: (v) => `0px ${v}px`, digits: 4, tr: lift, seg: s });
         }
       }
     }
     if (!tracks.length) return;
-    const L0 = Math.min(...tracks.map((tr) => tr.pts[0][0]));
-    const L1 = Math.max(L0 + 1e-3, ...tracks.map((tr) => tr.pts[tr.pts.length - 1][0]));
-    const span = L1 - L0;
-    for (const tr of tracks) {
-      const kf: Keyframe[] = [];
-      const first = tr.pts[0];
-      const last = tr.pts[tr.pts.length - 1];
-      if (first[0] > L0) kf.push({ [tr.prop]: first[1], offset: 0 });
-      for (const [tt, v] of tr.pts) kf.push({ [tr.prop]: v, offset: Math.min(1, Math.max(0, (tt - L0) / span)) });
-      if (last[0] < L1) kf.push({ [tr.prop]: last[1], offset: 1 });
-      const ta = this.trackAnim(tr.el, kf, span * 1000, L0);
-      tr.seg.anims.push(ta);
+    let L0 = Infinity;
+    let L1 = -Infinity;
+    for (const { tr } of tracks) {
+      L0 = Math.min(L0, tr.times[0]);
+      L1 = Math.max(L1, tr.times[tr.times.length - 1]);
+    }
+    L1 = Math.max(L1, L0 + 1e-3);
+    for (const f of tracks) {
+      const ta = this.trackAnim(animateCurve(f.el, f.prop, f.fmt, f.digits, f.tr, 1, 0, L0, L1, 'both'), L0);
+      f.seg.anims.push(ta);
       this.syncAnim(ta, t, playing, rate);
     }
   }
@@ -1008,19 +1237,15 @@ export class LyricsRenderer extends EventTarget {
     const end = it.handover + DOT_FADE_END_AFTER + 0.02;
     const playing = this.clock.isPlaying();
     const rate = this.playbackRate || 1;
-    const times: number[] = [];
-    // 20 Hz while breathing, 120 Hz for the exit.
-    const exitFrom = it.handover - DOT_SWELL_START - 0.1;
-    for (let x = S; x < Math.min(exitFrom, end); x += 1 / 20) times.push(x);
-    for (let x = Math.max(S, exitFrom); x < end; x += 1 / 120) times.push(x);
-    times.push(end);
-    const frames = it.dots.map(() => [] as Keyframe[]);
-    const span = Math.max(end - S, 1e-3);
-    for (const x of times) {
-      const st = this.dotState(it, x, this.em);
-      st.forEach((d, k) => frames[k].push({ transform: d.transform, opacity: d.opacity, offset: Math.min(1, (x - S) / span) }));
-    }
-    it.dots.forEach((dot, k) => it.anims.push(this.trackAnim(dot, frames[k], span * 1000, S)));
+    const cy = DOTS_CENTER_Y_EM * this.em;
+    it.dots.forEach((dot, k) => {
+      const tr = sampleTrack(S, end, 1 / 120, (x, o, j) => this.dotState(it, x, this.em, k, o, j), DOT_TOL);
+      const add = (prop: string, fmt: (v: number) => string, digits: number, d: number) =>
+        it.anims.push(this.trackAnim(animateCurve(dot, prop, fmt, digits, tr, 3, d, S, end, 'both'), S));
+      add('translate', (v) => `${v}px ${cy.toFixed(3)}px`, 3, 0);
+      add('scale', (v) => `${v}`, 5, 1);
+      add('opacity', (v) => `${v}`, 4, 2);
+    });
     for (const ta of it.anims) this.syncAnim(ta, t, playing, rate);
   }
 
@@ -1066,6 +1291,7 @@ export class LyricsRenderer extends EventTarget {
       const it = items[i];
       if (it.kind === 'interlude') it.expanded = i <= to;
     }
+    this.measureNear(to, from < 0 ? to : from);
     this.refreshStates(at, t, 0, items.length);
     this.computeTops();
 
@@ -1130,7 +1356,9 @@ export class LyricsRenderer extends EventTarget {
     }
     it.liftDecay = null;
     if (on) {
-      if (this.waapi) this.startFillAnims(it, t);
+      // Before the line is sung its fill animations would only hold their first frame, which is what
+      // the bare styles show anyway; they're created just before it starts (see `render`).
+      if (this.waapi && this.clock.isPlaying() && t >= it.sungFrom - FILL_LEAD) this.startFillAnims(it, t);
       return;
     }
     // The sung highlight disappears at once; lifted words settle back down.
@@ -1150,6 +1378,7 @@ export class LyricsRenderer extends EventTarget {
   private relayout(now: number, snap: boolean): void {
     const t = this.clock.time(now) + this.opts.timeOffset;
     this.active = this.findActive(t);
+    this.measureNear(this.active);
     this.items.forEach((it, i) => {
       if (it.kind === 'interlude') it.expanded = i <= this.active;
       const s = this.styleTargets(it, i, this.active, t);
@@ -1158,25 +1387,40 @@ export class LyricsRenderer extends EventTarget {
     this.computeTops();
     for (const it of this.items) {
       const y = this.targetY(it, this.active);
-      if (snap) it.y.set(y, now);
+      if (snap || it.fresh) it.y.set(y, now);
       else it.y.retarget(now, now, y, springFor(0).omega, springFor(0).zeta);
+      it.fresh = false;
     }
     if (snap) this.snapStates(t);
     this.lastT = t;
   }
 
-  /** Write styles for this frame. Returns true while anything is still animating. */
+  /** Write styles for this frame. Returns true while anything is still animating on the main thread. */
   private render(t: number, now: number): boolean {
     let busy = false;
     const H = this.height;
     const em = this.em;
+    const comp = this.motionOnCompositor;
+    const mediaComp = this.waapi && this.clock.isPlaying();
     for (let i = 0; i < this.items.length; i++) {
       const it = this.items[i];
-      const y = it.y.value(now);
-      const h = it.kind === 'interlude' ? it.height : it.heightWithBg;
-      const blur = it.blur.value(now);
-      const off = y + h + blur * 3 < -H * 0.25 || y - blur * 3 > H * 1.25 || (it.kind === 'interlude' && !this.dotsVisible(it, t));
-      if (!it.y.idle(now) || !it.blur.idle(now) || !it.opacity.idle(now) || !it.scale.idle(now)) busy = true;
+      let off: boolean;
+      if (comp) {
+        off = this.updateMotion(it, t, now);
+      } else {
+        if (it.ch.y.v || it.ch.s.v || it.ch.o.v || it.ch.b.v) this.cancelMotion(it);
+        const y = it.y.value(now);
+        const h = it.kind === 'interlude' ? it.height : it.heightWithBg;
+        const blur = it.blur.value(now);
+        off = y + h + blur * 3 < -H * 0.25 || y - blur * 3 > H * 1.25 || (it.kind === 'interlude' && !this.dotsVisible(it, t));
+        if (!it.y.idle(now) || !it.blur.idle(now) || !it.opacity.idle(now) || !it.scale.idle(now)) busy = true;
+        if (!off) {
+          const scale = it.scale.value(now);
+          // Outside fill mode the text is plain white, so scale it to the unsung level.
+          const op = it.opacity.value(now) * this.opacityFactor(it);
+          this.writeStatic(it, y, scale, blur, op);
+        }
+      }
       if (off !== it.hidden) {
         it.hidden = off;
         it.el.classList.toggle('aml-hidden', off);
@@ -1186,30 +1430,169 @@ export class LyricsRenderer extends EventTarget {
         }
       }
       if (off) continue;
-      const scale = it.scale.value(now);
-      // Outside fill mode the text is plain white, so scale it to the unsung level.
-      const op = it.opacity.value(now) * (it.fill || it.kind === 'interlude' ? 1 : UNSUNG_ALPHA);
-      const tr = `translate3d(0,${y.toFixed(2)}px,0)${scale !== 1 ? ` scale(${scale.toFixed(4)})` : ''}`;
-      const fl = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : 'none';
-      const opS = op.toFixed(3);
-      const w = it.written;
-      if (w.transform !== tr) it.el.style.transform = w.transform = tr;
-      if (w.filter !== fl) it.el.style.filter = w.filter = fl;
-      if (w.opacity !== opS) it.el.style.opacity = w.opacity = opS;
-      if (this.waapi) {
+      // Fills, lifts and dots follow media time: on the compositor while playing. While paused they
+      // stand still, so they're plain styles, written exactly as the per-frame path writes them.
+      if (mediaComp) {
         if (it.kind === 'interlude' && !it.anims.length) this.startDotAnims(it, t);
-        else if (it.fill && it.segs.length && !it.segs[0].anims.length && it.segs[0].stops.length) this.startFillAnims(it, t);
+        else if (it.fill && it.segs.length && !it.segs[0].anims.length && it.segs[0].stops.length && t >= it.sungFrom - FILL_LEAD) this.startFillAnims(it, t);
         continue;
       }
-      if (it.kind === 'interlude') this.renderDots(it, t, em);
-      else if (it.fill) this.renderFill(it, t);
-      else if (it.liftDecay) busy = this.renderLiftDecay(it, now) || busy;
+      if (it.kind === 'interlude') {
+        if (it.anims.length) this.dropAnims(it.anims);
+        this.renderDots(it, t, em);
+      } else if (it.fill) {
+        for (const sg of it.segs) if (sg.anims.length) this.dropAnims(sg.anims);
+        this.renderFill(it, t);
+      } else if (it.liftDecay) busy = this.renderLiftDecay(it, now) || busy;
     }
     return busy;
   }
 
+  /** Outside fill mode the text is plain white, so lines are dimmed to the unsung level. */
+  private opacityFactor(it: Item): number {
+    return it.fill || it.kind === 'interlude' ? 1 : UNSUNG_ALPHA;
+  }
+
+  /**
+   * Lines move with the individual `translate` and `scale` properties, which
+   * compose exactly like `transform: translate(…) scale(…)` but can be
+   * animated separately (position on a spring, scale on an ease).
+   */
+  private writeStatic(it: Item, y: number, scale: number, blur: number, op: number): void {
+    this.writeChan(it, 'y', y);
+    this.writeChan(it, 's', scale);
+    this.writeChan(it, 'b', blur);
+    this.writeChan(it, 'o', op);
+  }
+
+  private writeChan(it: Item, c: Chan, v: number): void {
+    const w = it.written;
+    const st = it.el.style;
+    if (c === 'y') {
+      const tr = `0 ${v.toFixed(2)}px`;
+      if (w.translate !== tr) st.translate = w.translate = tr;
+    } else if (c === 's') {
+      const sc = v !== 1 ? v.toFixed(4) : '';
+      if (w.scale !== sc) st.scale = w.scale = sc;
+    } else if (c === 'b') {
+      const fl = v > 0.05 ? `blur(${v.toFixed(2)}px)` : 'none';
+      if (w.filter !== fl) st.filter = w.filter = fl;
+    } else {
+      const op = v.toFixed(3);
+      if (w.opacity !== op) st.opacity = w.opacity = op;
+    }
+  }
+
+  private cancelMotion(it: Item): void {
+    for (const c of CHANS) {
+      const ch = it.ch[c];
+      ch.a?.cancel();
+      ch.a = null;
+      ch.v = '';
+      ch.end = 0;
+      ch.pendingAt = -Infinity;
+    }
+    it.defer = 0;
+  }
+
+  /**
+   * Compositor path for a line's own motion. When one of its trajectories
+   * changes, sample it from now until it settles and hand the curve to the
+   * compositor, timed on the document timeline (whose clock is
+   * `performance.now()`, the renderer's default wall clock). Inline styles
+   * hold the values the line comes to rest at, so nothing changes when an
+   * animation ends.
+   *
+   * A spring that starts later (the 50 ms stagger down the list) is built
+   * shortly before it starts: until then the line keeps doing what is already
+   * on screen, which spreads the work of a transition over several frames.
+   * Returns whether the line is off screen.
+   */
+  private updateMotion(it: Item, t: number, now: number): boolean {
+    const fill = this.opacityFactor(it);
+    const ver: Record<Chan, string> = {
+      y: `${it.y.version}`,
+      s: `${it.scale.version}`,
+      o: `${it.opacity.version}:${fill}`,
+      b: `${it.blur.version}`,
+    };
+    const ch = it.ch;
+    const dotsOff = it.kind === 'interlude' && !this.dotsVisible(it, t);
+    let stale = dotsOff !== (it.hidden && it.kind === 'interlude') || (it.defer > 0 && now >= it.defer);
+    for (const c of CHANS) if (ch[c].v !== ver[c] || (ch[c].a && now >= ch[c].end)) stale = true;
+    if (!stale) return it.hidden;
+
+    // Off screen for the whole trajectory? (Conservative spring envelope.)
+    const H = this.height;
+    const h = it.kind === 'interlude' ? it.height : it.heightWithBg;
+    const [ylo, yhi] = it.y.bounds(now);
+    const blurMax = it.blur.bounds(now)[1];
+    if (dotsOff || yhi + h + blurMax * 3 < -H * 0.25 || ylo - blurMax * 3 > H * 1.25) {
+      this.cancelMotion(it);
+      return true;
+    }
+    const shown = !it.hidden;
+    it.defer = 0;
+    const step = 1 / 480;
+    const el = it.el;
+    for (const c of CHANS) {
+      const cur = ch[c];
+      if (cur.v === ver[c]) {
+        if (cur.a && now >= cur.end) {
+          cur.a.cancel();
+          cur.a = null;
+        }
+        continue;
+      }
+      let end: number;
+      let target: number;
+      let curve: () => Animation;
+      if (c === 'y') {
+        const startAt = it.y.pendingAt(now);
+        // What's on screen follows the current segment until the new one starts: build it just before then.
+        if (shown && cur.v && cur.pendingAt <= now && startAt > now + MOTION_LEAD) {
+          it.defer = it.defer ? Math.min(it.defer, startAt - MOTION_LEAD) : startAt - MOTION_LEAD;
+          continue;
+        }
+        cur.pendingAt = startAt;
+        end = it.y.settleTime(now);
+        target = it.y.target;
+        curve = () => {
+          const y = it.y.trajectory(now);
+          const tr = sampleTrack(now, end, step, (x, o, k) => (o[k] = y(x)), Y_TOL);
+          tr.values[tr.values.length - 1] = target;
+          return animateCurve(el, 'translate', (v) => `0 ${v}px`, 3, tr, 1, 0, now, end);
+        };
+      } else {
+        const tw = c === 's' ? it.scale : c === 'o' ? it.opacity : it.blur;
+        const k = c === 'o' ? fill : 1;
+        end = tw.end;
+        target = tw.target * k;
+        curve = () => {
+          const tr = sampleTrack(now, end, step, (x, o, j) => (o[j] = tw.value(x) * k), c === 's' ? SCALE_TOL : c === 'o' ? OPACITY_TOL : BLUR_TOL);
+          if (c === 's') return animateCurve(el, 'scale', (v) => `${v}`, 5, tr, 1, 0, now, end);
+          if (c === 'o') return animateCurve(el, 'opacity', (v) => `${v}`, 4, tr, 1, 0, now, end);
+          // Blur is linear in time, so this is two keyframes. (Chrome runs filter animations on the main thread.)
+          return animateCurve(el, 'filter', (v) => `blur(${v}px)`, 3, tr, 1, 0, now, end);
+        };
+      }
+      cur.a?.cancel();
+      cur.a = null;
+      cur.v = ver[c];
+      this.writeChan(it, c, target);
+      if (end > now + 1e-3) {
+        const a = curve();
+        a.startTime = now * 1000;
+        cur.a = a;
+        cur.end = end;
+      }
+    }
+    return false;
+  }
+
   /** Fill and lift depend only on media time, so they need no frames while paused. */
   private renderFill(it: Item, t: number): void {
+    if (it.stale) this.measureLines([it]);
     const ramp = FILL_RAMP_EM * this.em;
     const liftPx = this.reducedMotion ? 0 : LIFT_EM * this.em;
     for (const w of it.words.concat(it.bgWords)) {
@@ -1267,15 +1650,20 @@ export class LyricsRenderer extends EventTarget {
   }
 
   private renderDots(it: Item, t: number, em: number): void {
-    this.dotState(it, t, em).forEach((d, k) => {
-      const dot = it.dots[k];
-      dot.style.transform = d.transform;
-      dot.style.opacity = d.opacity;
+    const o = this.dotBuf;
+    const cy = DOTS_CENTER_Y_EM * em;
+    it.dots.forEach((dot, k) => {
+      this.dotState(it, t, em, k, o, 0);
+      dot.style.translate = `${o[0].toFixed(2)}px ${cy.toFixed(2)}px`;
+      dot.style.scale = o[1].toFixed(4);
+      dot.style.opacity = o[2].toFixed(3);
     });
   }
 
-  /** Transform and opacity of each dot at media time `t`. */
-  private dotState(it: Item, t: number, em: number): { transform: string; opacity: string }[] {
+  private dotBuf = new Float64Array(3);
+
+  /** Centre x (px), scale and opacity of dot `k` at media time `t`, written to `out[o…o+2]`. */
+  private dotState(it: Item, t: number, em: number, k: number, out: Float64Array, o: number): void {
     const S = it.start;
     const Ts = it.handover;
     const swellStart = Ts - DOT_SWELL_START;
@@ -1297,24 +1685,17 @@ export class LyricsRenderer extends EventTarget {
     if (t < S) alpha = 0;
     // One scale drives both diameter and spacing; spacing contracts 0.8× as much (breathing and exit alike).
     const sMin = DOT_DIAMETER_MIN_EM / DOT_DIAMETER_MAX_EM;
-    const k = (1 - DOT_SPACING_MIN_EM / DOT_SPACING_MAX_EM) / (1 - sMin);
+    const kk = (1 - DOT_SPACING_MIN_EM / DOT_SPACING_MAX_EM) / (1 - sMin);
     const sc = (sMin + (1 - sMin) * b) * size;
-    const diameterScale = sc;
-    const spacing = DOT_SPACING_MAX_EM * em * (1 - k * (1 - sc));
+    const spacing = DOT_SPACING_MAX_EM * em * (1 - kk * (1 - sc));
     const cx = DOTS_CENTER_X_EM * em;
-    const cy = DOTS_CENTER_Y_EM * em;
     const fillStart = S + Math.min(DOT_FILL_DELAY, DOT_FILL_DELAY_MAX_RATIO * (Ts - S));
     const fillEnd = Math.max(fillStart + 0.01, Ts - DOT_FILL_END_BEFORE);
     const third = (fillEnd - fillStart) / 3;
-    return it.dots.map((_, k) => {
-      const f = Math.min(1, Math.max(0, (t - (fillStart + k * third)) / third));
-      const a = (DOT_DIM_ALPHA + (1 - DOT_DIM_ALPHA) * f) * alpha;
-      const x = cx + (k - 1) * spacing;
-      return {
-        transform: `translate3d(${x.toFixed(2)}px,${cy.toFixed(2)}px,0) scale(${diameterScale.toFixed(4)})`,
-        opacity: a.toFixed(3),
-      };
-    });
+    const f = Math.min(1, Math.max(0, (t - (fillStart + k * third)) / third));
+    out[o] = cx + (k - 1) * spacing;
+    out[o + 1] = sc;
+    out[o + 2] = (DOT_DIM_ALPHA + (1 - DOT_DIM_ALPHA) * f) * alpha;
   }
 
   /* -------------------------------------------------------- interaction */
@@ -1406,6 +1787,7 @@ export class LyricsRenderer extends EventTarget {
     const d = next - this.manualOffset;
     this.manualOffset = next;
     for (const it of items) it.y.shift(d, now);
+    this.measureWhileScrolling(now);
     this.manualUntil = now + this.opts.manualScrollIdle;
     this.kick();
   }

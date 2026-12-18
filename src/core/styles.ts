@@ -52,25 +52,45 @@ export const DEFAULT_FONT_FAMILY = [
 
 const n = (v: number) => +v.toFixed(5);
 
-/** Styles for the renderer. Everything is prefixed `aml-` so it also works without shadow DOM. */
+/**
+ * Size of the iPhone's lyrics view the constants were measured in (pt):
+ * 402 wide, 711 tall (from under the 163 pt header to the bottom edge).
+ */
+export const REFERENCE_WIDTH = 402;
+export const REFERENCE_HEIGHT = 874 - 163;
+/** Apple's lyric font size on the phone (pt). */
+export const REFERENCE_FONT_SIZE = 34;
+
+/**
+ * Styles for the renderer. Everything is prefixed `aml-` so it also works without shadow DOM.
+ *
+ * Sizing: every length is in em of the lyric font size, and by default the
+ * font size follows the view. It is 34 px × min(width / 402, height / 711), so the
+ * whole layout is the phone's, scaled to fit: exactly the phone at 402 × 711,
+ * and twice the phone at 804 × 1422. It is clamped to 16–128 px. Set
+ * `--am-lyrics-font-size` to pin it.
+ */
 export const STYLES = /* css */ `
+.aml-root { container-type: size; }
 .aml-viewport {
+  --aml-fluid-size: ${REFERENCE_FONT_SIZE}px;
   --aml-pad: var(--am-lyrics-padding-inline, ${n(PADDING_INLINE_EM)}em);
   --aml-row: ${n(ROW_HEIGHT_EM)}em;
   --aml-roman-row: ${n(ROMAN_ROW_HEIGHT_EM)}em;
   --aml-fw: ${n(FILL_RAMP_EM)}em;
   --aml-au: ${UNSUNG_ALPHA};
   --aml-hangul-shift: var(--am-lyrics-hangul-baseline-shift, ${n(HANGUL_BASELINE_SHIFT_EM)}em);
-  --aml-anchor: var(--am-lyrics-anchor, ${n(ANCHOR_EM)}em);
-  --aml-fade-top: var(--am-lyrics-fade-top, ${n(FADE_TOP_EM)}em);
-  --aml-fade-bottom: var(--am-lyrics-fade-bottom, ${n(FADE_BOTTOM_EM)}em);
+  /* Percentage caps keep short views readable; at the phone's size they don't apply (10.5 %, 8.9 %, 22.5 %). */
+  --aml-anchor: var(--am-lyrics-anchor, min(${n(ANCHOR_EM)}em, 25%));
+  --aml-fade-top: var(--am-lyrics-fade-top, min(${n(FADE_TOP_EM)}em, 15%));
+  --aml-fade-bottom: var(--am-lyrics-fade-bottom, min(${n(FADE_BOTTOM_EM)}em, 30%));
   position: relative;
   overflow: hidden;
   width: 100%;
   height: 100%;
   contain: strict;
   font-family: var(--am-lyrics-font-family, ${DEFAULT_FONT_FAMILY});
-  font-size: var(--am-lyrics-font-size, 34px);
+  font-size: var(--am-lyrics-font-size, var(--aml-fluid-size));
   font-weight: var(--am-lyrics-font-weight, ${FONT_WEIGHT});
   font-synthesis: none;
   font-kerning: normal;
@@ -86,6 +106,25 @@ export const STYLES = /* css */ `
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--aml-fade-top), #000 calc(100% - var(--aml-fade-bottom)), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--aml-fade-top), #000 calc(100% - var(--aml-fade-bottom)), transparent 100%);
 }
+@supports (width: 1cqw) {
+  .aml-viewport {
+    --aml-fluid-size: clamp(
+      var(--am-lyrics-min-font-size, 16px),
+      min(calc(100cqw * ${REFERENCE_FONT_SIZE} / ${REFERENCE_WIDTH}), calc(100cqh * ${REFERENCE_FONT_SIZE} / ${REFERENCE_HEIGHT})),
+      var(--am-lyrics-max-font-size, 128px)
+    );
+  }
+}
+/* Its box tracks the font size (width: 1em) and the anchor (height), so a resize observer notices either changing. */
+.aml-probe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1em;
+  height: var(--aml-anchor);
+  visibility: hidden;
+  pointer-events: none;
+}
 .aml-line {
   position: absolute;
   left: 0;
@@ -94,7 +133,7 @@ export const STYLES = /* css */ `
   box-sizing: border-box;
   padding: 0 var(--aml-pad);
   transform-origin: var(--aml-pad) 50%;
-  will-change: transform, opacity, filter;
+  will-change: transform, translate, scale, opacity, filter;
   contain: layout style;
   cursor: default;
 }
@@ -102,7 +141,7 @@ export const STYLES = /* css */ `
 .aml-line.aml-hidden { display: none; }
 .aml-rows {
   position: relative;
-  max-width: ${MAX_WIDTH_RATIO * 100}%;
+  max-width: min(${MAX_WIDTH_RATIO * 100}%, var(--am-lyrics-max-line-width, 100%));
   line-height: 0;
   white-space: normal;
   overflow-wrap: break-word;
@@ -146,7 +185,7 @@ export const STYLES = /* css */ `
 }
 .aml-bg {
   position: relative;
-  max-width: ${MAX_WIDTH_RATIO * 100}%;
+  max-width: min(${MAX_WIDTH_RATIO * 100}%, var(--am-lyrics-max-line-width, 100%));
   font-size: 0.6em;
   line-height: 0;
   white-space: normal;
@@ -178,7 +217,7 @@ export const STYLES = /* css */ `
   height: calc(${n(DOT_DIAMETER_MAX_EM)}em + 0.6px);
   margin: calc(${n(-DOT_DIAMETER_MAX_EM / 2)}em - 0.3px) 0 0 calc(${n(-DOT_DIAMETER_MAX_EM / 2)}em - 0.3px);
   background: radial-gradient(closest-side, currentColor calc(100% - 0.6px), transparent 100%);
-  will-change: transform, opacity;
+  will-change: transform, translate, scale, opacity;
 }
 .aml-highlight {
   position: absolute;
@@ -191,7 +230,7 @@ export const STYLES = /* css */ `
   pointer-events: none;
   will-change: transform, opacity;
 }
-.aml-measuring .aml-line { transform: none !important; filter: none !important; display: block !important; }
+.aml-line.aml-meas { transform: none !important; translate: none !important; scale: none !important; filter: none !important; display: block !important; }
 .aml-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .aml-viewport { --aml-reduced: 1; }

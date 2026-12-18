@@ -4,6 +4,8 @@ import type { Lyrics, LyricsInput } from './core/types.js';
 const HOST_STYLE = `
 :host { display: block; position: relative; height: 100%; min-height: 200px; contain: content; }
 :host([hidden]) { display: none; }
+/* Fill the host even when its height comes only from min-height (a percentage height wouldn't resolve). */
+.aml-root { position: absolute !important; inset: 0; }
 `;
 
 /**
@@ -17,6 +19,7 @@ const HOST_STYLE = `
  *
  * Styling: `--am-lyrics-font-family`, `--am-lyrics-font-size`,
  * `--am-lyrics-font-weight`, `--am-lyrics-color`, `--am-lyrics-blend-mode`,
+ * `--am-lyrics-min-font-size`, `--am-lyrics-max-font-size`, `--am-lyrics-max-line-width`,
  * `--am-lyrics-anchor`, `--am-lyrics-fade-top`, `--am-lyrics-fade-bottom`,
  * `--am-lyrics-padding-inline`, `--am-lyrics-letter-spacing`.
  */
