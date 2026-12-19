@@ -228,15 +228,29 @@
 
     // Presets: a device's screen, scaled down (keeping its shape) when the window is smaller.
     const presets = [...document.querySelectorAll('.preset')];
+    let preset = null;
+    const fit = () => {
+      if (!preset) return;
+      const [w, h] = preset.dataset.size.split('x').map(Number);
+      const k = Math.min(1, (innerWidth - 48) / w, Math.max(400, innerHeight - 160) / h);
+      // The scaled preset sets the size on its own: the drag-resize minimums would bend its shape.
+      phone.style.minWidth = phone.style.minHeight = '0';
+      phone.style.width = `${Math.round(w * k)}px`;
+      phone.style.height = `${Math.round(h * k)}px`;
+    };
+    addEventListener('resize', fit);
     for (const b of presets) {
       b.addEventListener('click', () => {
-        const [w, h] = b.dataset.size.split('x').map(Number);
-        const k = Math.min(1, (innerWidth - 48) / w, Math.max(400, innerHeight - 160) / h);
-        phone.style.width = `${Math.round(w * k)}px`;
-        phone.style.height = `${Math.round(h * k)}px`;
+        preset = b;
+        fit();
         for (const p of presets) p.setAttribute('aria-pressed', String(p === b));
       });
     }
+    // Dragging the corner leaves the preset: the window resizing no longer refits it.
+    phone.addEventListener('pointerdown', (e) => {
+      const r = phone.getBoundingClientRect();
+      if (e.clientX > r.right - 24 && e.clientY > r.bottom - 24) preset = null;
+    });
   </script>
 </body>
 </html>
