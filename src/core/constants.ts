@@ -254,6 +254,31 @@ export const SKIP_STEP = 19.66;
 export const SKIP_RADIUS = 2.15;
 export const SKIP_BUTTON_OFFSET = 107.9;
 
+/**
+ * Favourite (☆) and more (⋯), beside the song name. Fit to the recording
+ * by rendering candidates the way the phone and the recorder do (3×, then
+ * downscaled) and minimising the pixel error; both layouts give the same
+ * shapes to 0.04 pt.
+ *
+ * Star: a 1.96 pt white outline whose centre line is a five-pointed star
+ * with points 11.48 pt and notches 4.23 pt from its centre, the points rounded
+ * at 0.36 pt (fit RMS 6 levels, the video's noise floor).
+ * Dots: three 4.14 pt dots 7.31 pt apart (RMS 3.7 levels).
+ * Both sit on the vertical centre of the song name (cap top to artist
+ * baseline), the star 20.25 pt after the end of the text column and the
+ * dots 48.15 pt after the star (centres 305.75 and 353.9 pt from the left of
+ * the 402 pt screen). Their press highlight isn't in the recording; they use
+ * the transport buttons'.
+ */
+export const FAVORITE_OUTER = 11.48;
+export const FAVORITE_INNER = 4.23;
+export const FAVORITE_TIP_RADIUS = 0.36;
+export const FAVORITE_STROKE = 1.96;
+export const MORE_DOT = 4.14;
+export const MORE_STEP = 7.31;
+export const SONG_BUTTON_OFFSET = 20.25;
+export const SONG_BUTTON_SPACING = 48.15;
+
 /* ------------------------------------------------------- progress bar */
 
 /**

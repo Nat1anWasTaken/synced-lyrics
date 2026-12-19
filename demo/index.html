@@ -22,7 +22,13 @@
   /* Header: 71.4 pt artwork, 32 pt from the left, 95 pt from the top; the song name 13.2 pt to its right, its capitals 21 pt below the artwork's top. */
   header { display: flex; align-items: flex-start; gap: 13.2px; padding: 95px 32px 0; }
   header am-cover { --am-cover-size: 71.4px; flex: none; }
-  header am-song-info { flex: 0 1 168.9px; margin-top: 21px; }
+  /* Favourite and more sit on the song name's vertical centre, centred 20.25 pt after the text column and 48.15 pt apart. */
+  .song { display: flex; align-items: center; margin-top: 21px; }
+  .song am-song-info { flex: 0 1 168.9px; }
+  /* The buttons take no height in the row, so the song name keeps its place and they centre on it. */
+  .song am-icon-button { --am-icon-button-size: 40px; --am-icon-button-glyph-size: 61.6px; flex: none; margin-block: -20px; }
+  .song am-icon-button + am-icon-button { margin-left: calc(48.15px - 40px); }
+  .song #favorite { margin-left: calc(20.25px - 20px); }
   am-lyrics { position: relative; flex: 1; height: auto; min-height: 0; }
   /* Controls: the progress bar is inset 31.7 pt each side; the transport buttons sit 107.9 pt apart. */
   .controls { flex: none; padding: 0 31.7px 104px; }
@@ -40,7 +46,11 @@
       <div class="screen">
         <header>
           <am-cover id="art" alt="Cover"></am-cover>
-          <am-song-info song="Paper Lanterns" artist="synced-lyrics sample · original lyrics written for this project"></am-song-info>
+          <div class="song">
+            <am-song-info song="Paper Lanterns" artist="synced-lyrics sample · original lyrics written for this project"></am-song-info>
+            <am-icon-button id="favorite" icon="favorite"></am-icon-button>
+            <am-icon-button id="more" icon="more"></am-icon-button>
+          </div>
         </header>
         <am-lyrics id="lyrics"></am-lyrics>
         <div class="controls">
@@ -117,6 +127,11 @@
     setPlaying(true);
 
     toggle.addEventListener('click', () => setPlaying(!lyrics.playing));
+    const favorite = document.getElementById('favorite');
+    favorite.addEventListener('click', () => {
+      favorite.icon = favorite.icon === 'favorite' ? 'favorite-filled' : 'favorite';
+      favorite.setAttribute('aria-pressed', String(favorite.icon === 'favorite-filled'));
+    });
     document.getElementById('prev').addEventListener('click', () => seek(0));
     document.getElementById('next').addEventListener('click', () => {
       const t = lyrics.currentTime;

@@ -140,15 +140,16 @@ A transport button. Pressing it shows the lyric highlight as a circle around the
 
 | Attribute | Meaning |
 | --- | --- |
-| `icon` | `play`, `pause`, `forward` (or `next`), `backward` (or `previous`), or a name registered with `defineIcon` |
+| `icon` | `play`, `pause`, `forward` (or `next`), `backward` (or `previous`), `favorite`, `favorite-filled`, `more`, or a name registered with `defineIcon` |
 | `label` | Accessible name (defaults from the icon: "Play", "Pause", "Next", "Previous") |
 | `disabled` | Not pressable; dimmed |
 
-It fires ordinary `click` events and works with Enter and Space. Custom glyphs take SVG path data in pt, centred on the origin, within the 61.6 pt button: `defineIcon('shuffle', 'M…')`.
+It fires ordinary `click` events and works with Enter and Space. Custom glyphs take SVG path data in pt, centred on the origin, within the 61.6 pt drawing area: `defineIcon('shuffle', 'M…')`, or `defineIcon('heart', { d: 'M…', stroke: 2 })` for an outline.
 
 | Custom property | Default |
 | --- | --- |
 | `--am-icon-button-size` | `61.6px` (the highlight's diameter; the glyphs scale with it) |
+| `--am-icon-button-glyph-size` | the button size (the glyph's 61.6 pt drawing area; set it to `61.6px` to keep the phone's glyph size in a smaller button) |
 | `--am-icon-button-color` | `#fff` |
 | `--am-icon-button-blend-mode` | `plus-lighter` |
 | `--am-icon-button-disabled-opacity` | `0.35` |
@@ -198,6 +199,16 @@ The element is as wide as you make it; the fade ends at its right edge. On the p
 | `--am-song-info-artist-opacity` | `0.43` |
 
 Parts: `title`, `artist`. The title is exposed to assistive tech as a heading.
+
+On the phone, favourite (☆) and more (⋯) sit on the song name's vertical centre. The star is centred 20.25 pt after the end of the text column, and the dots 48.15 pt after the star. They are `<am-icon-button>`s with `icon="favorite"` (or `favorite-filled` once favourited) and `icon="more"`, kept at the phone's glyph size in a smaller button:
+
+```html
+<div style="display: flex; align-items: center">
+  <am-song-info song="…" artist="…" style="width: 169px"></am-song-info>
+  <am-icon-button icon="favorite" style="--am-icon-button-size: 40px; --am-icon-button-glyph-size: 61.6px; margin: -20px 0 -20px 0.25px"></am-icon-button>
+  <am-icon-button icon="more" style="--am-icon-button-size: 40px; --am-icon-button-glyph-size: 61.6px; margin: -20px 0 -20px 8.15px"></am-icon-button>
+</div>
+```
 
 ### React
 
@@ -412,6 +423,7 @@ Measured from a recording of the Now Playing screen (588 × 1280 px, so 1 pt = 1
 - **Glyph swap.** The old glyph shrinks to 20 % and fades out over 0.08 s. The new one springs in from 20 % on the same spring, fading in over 0.18 s. It overshoots by 6–9 % and settles in about 0.5 s.
 - **Progress bar.** A 6.93 pt capsule, inset 32 pt from the screen edges. The track is +0.162 white and the elapsed part +0.43, both added. The times are 12 pt semibold with tabular figures at +0.28, baseline 25.3 pt below the bar's centre line.
 - **Song name.** Compact: SF Pro 17 pt semibold over 15 pt regular, baselines 18.5 pt apart. Large: 20 pt semibold over 20 pt regular, baselines 24 pt apart. The title is white and the artist is +0.43 white, added. Text that doesn't fit fades out linearly over the last 12.3 pt (compact) or 22.6 pt (large) of the column, which ends 285.5 pt from the left edge of the screen. It never scrolled in the recording, so there's no marquee.
+- **Favourite and more.** The star is a 1.96 pt outline. Its centre line is a five-pointed star with points 11.48 pt and notches 4.23 pt from the centre, and the points are rounded at 0.36 pt. More is three 4.14 pt dots 7.31 pt apart. Both shapes were fit by re-rendering candidates the way the phone and the recorder do and minimising the pixel error, down to the video's noise floor. Their press highlight isn't in the recording, so they reuse the transport buttons'.
 - **Artwork corners.** Rendered corner shapes were compared with the recording's edge: CSS `border-radius: 19%` with `corner-shape: superellipse(1.5)` comes closest (RMS 0.13 px). Browsers without `corner-shape` get a 14.3 % circular radius (RMS 0.21 px).
 
 The recording contains no scrubbing, so the scrub state's thickness (12 pt), brightness, spring and stretch follow Apple Music's behaviour, but their numbers are estimates, marked as such in `constants.ts`. The press highlight on forward/backward is assumed to match play/pause.
@@ -428,6 +440,7 @@ A test page renders the component at 402×874 CSS px with device scale 3, the ph
 The controls were checked the same way. The test page puts them where they are on the phone, renders at device scale 3, and downsamples to the recording's 588 × 1280 px. It replays a press-and-hold and a quick tap at the recorded times, freezing the compositor animations at each recorded frame's timestamp. The same measuring code then runs on both:
 
 - Glyph edges, tips and rounded corners agree within 0.2 px of the recording (0.15 pt), and the progress bar's thickness within 0.03 pt.
+- Fitting the same model to the rendered favourite and more glyphs gives the recording's shapes back within 0.05 pt.
 - The song name's title-to-artist baseline gap is within 0.6 pt and its fade ends at the same column, with a matching ramp. The artist's brightness is within 7 %. The test machine has no SF Pro, so glyph widths differ by the fallback font's.
 - Frame by frame through a press and glyph swap, the highlight's brightness agrees within 0.008 (RMS, on a 0–1 scale) and the glyph's size within 1.3 % (press-and-hold) or 3 % (quick tap: in the recording, the tap's highlight lags its glyph by about a frame).
 

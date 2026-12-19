@@ -92,3 +92,24 @@ test('the swap-in spring overshoots like the recording', () => {
   assert.ok(peak > 1.06 && peak < 1.1, `peak ${peak}`);
   assert.ok(s.settleTime(1e-3) < 1.2);
 });
+
+test('favourite and more glyphs follow the measured outlines', () => {
+  const fav = ICONS.favorite as { d: string; stroke: number };
+  assert.equal(fav.stroke, C.FAVORITE_STROKE);
+  // The five notches sit exactly 4.23 pt from the centre. Each tip's arc starts r / tan(θ/2) ≈ 1.1 pt short of the sharp point.
+  const pts = points(fav.d).map(([x, y]) => Math.hypot(x, y));
+  const notches = pts.filter((r) => Math.abs(r - C.FAVORITE_INNER) < 1e-3);
+  assert.equal(notches.length, 5);
+  const far = Math.max(...pts);
+  assert.ok(far < C.FAVORITE_OUTER && far > C.FAVORITE_OUTER - 1.2, `tip ${far}`);
+  // Dots: three circles, 7.31 apart.
+  const more = ICONS.more as string;
+  const starts = [...more.matchAll(/M(-?[\d.]+) /g)].map((m) => +m[1] + C.MORE_DOT / 2);
+  assert.deepEqual(starts.map((x) => +x.toFixed(2)), [-C.MORE_STEP, 0, C.MORE_STEP]);
+});
+
+test('a corner radius of 0 keeps the corner sharp', () => {
+  const d = roundedPolygon([[0, 0], [10, 0], [5, 8]], [0, 2, 0]);
+  assert.match(d, /^M0 0L/);
+  assert.equal((d.match(/A/g) ?? []).length, 1);
+});
