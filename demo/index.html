@@ -12,43 +12,73 @@
   .phone {
     position: relative; width: 402px; height: 781px; border-radius: 44px; overflow: hidden;
     resize: both; min-width: 200px; min-height: 220px; max-width: calc(100vw - 48px);
-    background: radial-gradient(120% 80% at 20% 10%, #6b4a1f 0%, #3a2610 45%, #1d140a 100%);
+    background: #1d140a;
     box-shadow: 0 30px 80px rgba(0,0,0,.5);
   }
-  .phone::before {
-    content: ""; position: absolute; inset: -20%;
-    background: radial-gradient(40% 40% at 70% 70%, rgba(150, 100, 40, .55), transparent 70%),
-                radial-gradient(35% 35% at 25% 60%, rgba(60, 40, 20, .7), transparent 70%);
-    filter: blur(40px); animation: drift 18s ease-in-out infinite alternate;
-  }
-  @keyframes drift { to { transform: translate(6%, -5%) rotate(8deg); } }
+  /* The flowing background is made from the cover image; the lyrics sit on top of it and blend into it. */
+  am-lyrics-background { position: absolute; inset: 0; }
   am-lyrics { position: absolute; inset: 70px 0 0 0; height: auto; min-height: 0; }
-  .controls { display: flex; gap: 12px; align-items: center; width: 402px; }
+  .phone.drop { outline: 2px dashed #fff8; outline-offset: -8px; }
+  .controls { display: flex; gap: 12px; align-items: center; width: 402px; flex-wrap: wrap; }
   .hint { color: #888; width: 402px; text-align: center; }
   .controls input[type=range] { flex: 1; }
-  button { background: #2a2a2a; color: #eee; border: 1px solid #444; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button, label.button { background: #2a2a2a; color: #eee; border: 1px solid #444; border-radius: 8px; padding: 6px 12px; cursor: pointer; font: inherit; }
+  label.button input { display: none; }
   code { color: #aaa; }
 </style>
 </head>
 <body>
-  <div class="phone">
-    <am-lyrics id="lyrics" autoplay></am-lyrics>
+  <div class="phone" id="phone">
+    <am-lyrics-background id="bg">
+      <am-lyrics id="lyrics" autoplay></am-lyrics>
+    </am-lyrics-background>
   </div>
   <div class="controls">
     <button id="toggle">Pause</button>
     <input id="scrub" type="range" min="0" max="56" step="0.01" value="0" />
     <code id="time">0:00.0</code>
   </div>
-  <div class="hint">Drag the bottom-right corner to resize. Size: <code id="size"></code></div>
+  <div class="controls">
+    <button id="next">Next cover</button>
+    <label class="button">Choose image…<input id="file" type="file" accept="image/*" /></label>
+    <code id="cover"></code>
+  </div>
+  <div class="hint">Drag the bottom-right corner to resize, or drop an image on the phone. Size: <code id="size"></code></div>
   <script type="module">
     import '../dist/index.js';
     import { SAMPLE } from './sample.js';
+    import { paintCover } from './covers.js';
 
     const el = document.getElementById('lyrics');
+    const bg = document.getElementById('bg');
     const scrub = document.getElementById('scrub');
     const time = document.getElementById('time');
     const toggle = document.getElementById('toggle');
+    const coverLabel = document.getElementById('cover');
     el.lyrics = SAMPLE;
+
+    let coverIndex = 0;
+    let coverName = '';
+    const showCover = () => {
+      const c = paintCover(coverIndex++);
+      bg.image = c;
+      coverName = c.coverName;
+    };
+    // Where the background draws: "worker" (off the main thread), "main", or "css" (no WebGL2).
+    bg.addEventListener('load', () => (coverLabel.textContent = `${coverName} · drawn in: ${bg.renderer.mode}`));
+    showCover();
+    document.getElementById('next').onclick = showCover;
+    const showFile = (file) => {
+      if (!file || !file.type.startsWith('image/')) return;
+      bg.image = file; // a File is a Blob: decoded off the main thread
+      coverName = file.name;
+    };
+    document.getElementById('file').onchange = (e) => showFile(e.target.files[0]);
+    const phone = document.getElementById('phone');
+    phone.addEventListener('dragover', (e) => { e.preventDefault(); phone.classList.add('drop'); });
+    phone.addEventListener('dragleave', () => phone.classList.remove('drop'));
+    phone.addEventListener('drop', (e) => { e.preventDefault(); phone.classList.remove('drop'); showFile(e.dataTransfer.files[0]); });
+    bg.addEventListener('error', (e) => (coverLabel.textContent = String(e.detail.error)));
 
     toggle.onclick = () => {
       el.playing = !el.playing;
