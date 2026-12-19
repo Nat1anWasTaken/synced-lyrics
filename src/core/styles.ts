@@ -219,16 +219,26 @@ export const STYLES = /* css */ `
 .aml-collapsed .aml-bg { display: none; }
 
 /* Word fill: the mask carrier moves right by p while the text moves back by
-   p, so only transforms change per frame and nothing repaints. */
+   p, so only transforms change per frame and nothing repaints. A mask hides
+   everything outside its box, and the row is shorter than the font's ascent
+   plus descent (41.19 pt rows for 34 pt text), so the box also reaches
+   --aml-fv above and below the row: otherwise descenders (g, y, p) and
+   accents are cut flat. Negative margins keep the layout unchanged. */
 .aml-fill .aml-m {
+  --aml-fv: 0.35em;
   margin-left: calc(-1 * (var(--w) + var(--aml-fw)));
   margin-right: calc(var(--aml-gap) - var(--aml-fw));
+  margin-top: calc(-1 * var(--aml-fv));
+  margin-bottom: calc(-1 * var(--aml-fv));
   padding-left: calc(var(--w) + var(--aml-fw));
   padding-right: var(--aml-fw);
+  padding-top: var(--aml-fv);
+  padding-bottom: var(--aml-fv);
   -webkit-mask-image: linear-gradient(90deg, #000 var(--w), rgba(0, 0, 0, var(--aml-au)) calc(var(--w) + var(--aml-fw)));
   mask-image: linear-gradient(90deg, #000 var(--w), rgba(0, 0, 0, var(--aml-au)) calc(var(--w) + var(--aml-fw)));
   will-change: transform;
 }
+.aml-fill .aml-r > .aml-roman { margin-top: calc(var(--aml-roman-dy, 0px) - var(--aml-fv)); }
 .aml-fill .aml-t { will-change: transform; }
 
 .aml-dots { position: relative; height: 100%; }
