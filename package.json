@@ -1,6 +1,6 @@
 {
   "name": "synced-lyrics",
-  "version": "0.0.0-development",
+  "version": "1.0.0",
   "description": "Apple Music style time-synced lyrics (word fill, spring scrolling, blur, interlude dots) as a framework-agnostic web component, with React and Svelte bindings.",
   "keywords": [
     "lyrics",
@@ -89,7 +89,6 @@
     "publint": "^0.3.25",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "semantic-release": "^26.0.2",
     "svelte": "^5.61.1",
     "typescript": "^5.7.0"
   }

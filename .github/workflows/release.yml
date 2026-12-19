@@ -1,16 +1,30 @@
-# Checks every push and pull request. On main, semantic-release then reads the
-# Conventional Commit messages since the last release, picks the next version
-# (fix → patch, feat → minor, BREAKING CHANGE → major), publishes to npm and
-# creates a GitHub release with generated notes. Commits like docs:, chore: or
-# test: don't release anything.
+# Checks every push and pull request. On main, releases go in two steps, the
+# way release-plz does it for Rust crates:
+#
+#   1. release-please reads the Conventional Commit messages since the last
+#      release and opens (or updates) a release pull request that bumps the
+#      version in package.json, package-lock.json and
+#      .release-please-manifest.json and adds the new CHANGELOG.md entry
+#      (fix/perf → patch, feat → minor, BREAKING CHANGE → major; docs:, chore:,
+#      ci:, test: and the like release nothing).
+#   2. Merging that pull request runs this workflow again on main. This time
+#      release-please tags the merge commit and creates the GitHub release, and
+#      the publish job publishes that commit to npm.
+#
+# Pull requests opened with the default GITHUB_TOKEN don't trigger workflows,
+# so the release pull request gets no "check" run. If branch protection
+# requires it, add a RELEASE_PLEASE_TOKEN secret (a fine-grained token with
+# contents and pull requests read/write on this repository) and it is used
+# instead. With the default token, "Allow GitHub Actions to create and
+# approve pull requests" must be on under Settings → Actions → General.
 #
 # npm authentication, in order of preference:
 #   1. Trusted publishing (OIDC): on npmjs.com, package settings → Trusted
 #      publisher → GitHub Actions, user "Nat1anWasTaken", repository
-#      "synced-lyrics", workflow "release.yml". No secret needed.
+#      "synced-lyrics", workflow "release.yml". No secret needed. Keep this
+#      file's name, or update the trusted publisher with it.
 #   2. An NPM_TOKEN repository secret (granular token with publish rights),
-#      used only when trusted publishing isn't set up, e.g. for the very first
-#      release of the package.
+#      used only when trusted publishing isn't set up.
 name: CI
 
 on:
@@ -38,30 +52,51 @@ jobs:
       - run: npm run smoke
       - run: npm run lint:package
 
-  release:
+  release-please:
     needs: check
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     concurrency:
-      group: release
+      group: release-please
       cancel-in-progress: false
     permissions:
-      contents: write # tags and GitHub releases
-      issues: write # comment on issues fixed by a release
-      pull-requests: write # comment on pull requests included in a release
+      contents: write # release commits, tags and GitHub releases
+      pull-requests: write # open and update the release pull request
+      issues: write # create the "autorelease: pending" labels on first use
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  publish:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
       id-token: write # npm trusted publishing (OIDC) and provenance
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # semantic-release needs the full history and tags
+          ref: ${{ needs.release-please.outputs.tag_name }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
+          registry-url: https://registry.npmjs.org
       - run: npm ci
       - run: npm audit signatures
-      - run: npx semantic-release
+      # prepack builds dist/ before packing.
+      - run: npm publish --provenance --access public
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
