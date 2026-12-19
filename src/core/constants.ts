@@ -196,8 +196,12 @@ export const DOT_FADE_END_AFTER = 0.02;
 
 /* -------------------------------------------------------- interaction */
 
-/** Pressed line: rounded rectangle 23.7 pt from the view's sides, 12 pt above/below the line, radius 15 pt. */
-export const HIGHLIGHT_INSET_EM = 23.7 / 34;
+/**
+ * Pressed line: rounded rectangle 23.7 pt from the view's sides, 12 pt above/below the line, radius 15 pt.
+ * Its sides sit 8.6 pt outside the text inset (32.3 pt), so they follow
+ * `--am-lyrics-padding-inline` and the text never starts outside it.
+ */
+export const HIGHLIGHT_OUTSET_EM = (32.3 - 23.7) / 34;
 export const HIGHLIGHT_PAD_Y_EM = 12 / 34;
 export const HIGHLIGHT_RADIUS_EM = 15 / 34;
 export const HIGHLIGHT_ALPHA = 0.07;

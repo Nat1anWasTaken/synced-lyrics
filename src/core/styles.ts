@@ -6,7 +6,7 @@ import {
   FILL_RAMP_EM,
   FONT_WEIGHT,
   HIGHLIGHT_ALPHA,
-  HIGHLIGHT_INSET_EM,
+  HIGHLIGHT_OUTSET_EM,
   HIGHLIGHT_RADIUS_EM,
   LETTER_SPACING_EM,
   MAX_WIDTH_RATIO,
@@ -246,8 +246,9 @@ export const STYLES = /* css */ `
 }
 .aml-highlight {
   position: absolute;
-  left: ${n(HIGHLIGHT_INSET_EM)}em;
-  right: ${n(HIGHLIGHT_INSET_EM)}em;
+  /* Just outside the text inset, but never past the view's edges. */
+  left: max(0px, calc(var(--aml-pad) - ${n(HIGHLIGHT_OUTSET_EM)}em));
+  right: max(0px, calc(var(--aml-pad) - ${n(HIGHLIGHT_OUTSET_EM)}em));
   top: 0;
   border-radius: ${n(HIGHLIGHT_RADIUS_EM)}em;
   background: rgba(255, 255, 255, ${HIGHLIGHT_ALPHA});
