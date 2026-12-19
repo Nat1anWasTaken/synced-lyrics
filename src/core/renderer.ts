@@ -493,9 +493,18 @@ export class LyricsRenderer extends EventTarget {
     const rebuild = o.interludeMinGap != null && o.interludeMinGap !== this.opts.interludeMinGap;
     const toggleTr = o.showTranslation != null && o.showTranslation !== this.opts.showTranslation;
     Object.assign(this.opts, Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)));
+    // A rebuild lays the lines out afresh, so only the class has to follow; in place, lines move.
+    if (rebuild) this.syncTranslationVisibility();
     if (rebuild) this.build();
     else if (toggleTr) this.toggleTranslations();
     this.kick();
+  }
+
+  /** Hide or show translations in the view and in the screen-reader copy of the lyrics. */
+  private syncTranslationVisibility(): void {
+    const show = this.opts.showTranslation;
+    this.viewport.classList.toggle('aml-no-tr', !show);
+    for (const el of Array.from(this.srList.querySelectorAll<HTMLElement>('.aml-sr-tr'))) el.hidden = !show;
   }
 
   /**
@@ -505,7 +514,7 @@ export class LyricsRenderer extends EventTarget {
    */
   private toggleTranslations(): void {
     const show = this.opts.showTranslation;
-    this.viewport.classList.toggle('aml-no-tr', !show);
+    this.syncTranslationVisibility();
     for (const it of this.items) {
       const tr = it.tr;
       if (!tr) continue;
@@ -522,7 +531,7 @@ export class LyricsRenderer extends EventTarget {
         tr.o = Number.NaN;
         tr.t.style.opacity = '';
       }
-      if (show && !it.hidden && !this.reducedMotion) {
+      if (show && !it.hidden && !this.reducedMotion && typeof tr.el.animate === 'function') {
         // Wall-clock fade, not tied to media time; finishes on its own.
         tr.el.animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: TRANSLATION_SHOW_DURATION * 1000,
@@ -585,7 +594,9 @@ export class LyricsRenderer extends EventTarget {
         li.textContent = l.syllables.length ? l.syllables.map((s) => s.text).join('') : l.text ?? '';
         if (l.translation) {
           const tr = doc.createElement('div');
+          tr.className = 'aml-sr-tr';
           tr.textContent = l.translation;
+          tr.hidden = !this.opts.showTranslation;
           li.append(tr);
         }
         return li;
@@ -1141,7 +1152,7 @@ export class LyricsRenderer extends EventTarget {
       for (let i = lo; i < hi; i++) {
         const it = this.items[i];
         wake(it.start, 0.008);
-        if (it.fill && it.segs.length && !it.segs[0].anims.length) wake(it.sungFrom, FILL_LEAD);
+        if (it.fill && this.needsFillAnims(it)) wake(it.sungFrom, FILL_LEAD);
         wake(it.end, 0.008);
         wake(it.handover, 0.008);
       }
@@ -1177,6 +1188,15 @@ export class LyricsRenderer extends EventTarget {
       this.live.delete(ta);
     }
     list.length = 0;
+  }
+
+  /**
+   * Whether an active line's media-timed animations still have to be built: its words' (once
+   * measured), or for a line without words, its shown translation's.
+   */
+  private needsFillAnims(it: Item): boolean {
+    if (it.segs.length) return !it.segs[0].anims.length && it.segs[0].stops.length > 0;
+    return this.opts.showTranslation && !!it.tr && !it.tr.anims.length;
   }
 
   /** Drop the media-timed animations of a line's words and translation. */
@@ -1294,7 +1314,7 @@ export class LyricsRenderer extends EventTarget {
     // A hidden translation gets no animation: in a display:none subtree it can't run on the
     // compositor, and Chrome would then service it on the main thread every frame.
     const trn = this.opts.showTranslation ? it.tr : null;
-    if (trn && tracks.length) {
+    if (trn) {
       // In the line's shared span like the fills, so it starts and ends with them.
       trn.o = Number.NaN;
       trn.t.style.opacity = '';
@@ -1551,7 +1571,7 @@ export class LyricsRenderer extends EventTarget {
       // stand still, so they're plain styles, written exactly as the per-frame path writes them.
       if (mediaComp) {
         if (it.kind === 'interlude' && !it.anims.length) this.startDotAnims(it, t);
-        else if (it.fill && it.segs.length && !it.segs[0].anims.length && it.segs[0].stops.length && t >= it.sungFrom - FILL_LEAD) this.startFillAnims(it, t);
+        else if (it.fill && this.needsFillAnims(it) && t >= it.sungFrom - FILL_LEAD) this.startFillAnims(it, t);
         continue;
       }
       if (it.kind === 'interlude') {

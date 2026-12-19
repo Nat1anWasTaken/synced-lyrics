@@ -168,16 +168,17 @@ export function parseTTML(xml: string): Lyrics {
     }
   }
 
-  // Translations keyed by line id: the first <translation> that has text for a line wins.
+  // Translations keyed by line id, from the first <translation> (language) that has any text.
+  // A line it leaves out has none (or its inline one): other languages don't fill gaps.
   // Background-vocal parts (x-bg spans) are left out; only the main line is translated.
   const translated = new Map<string, string>();
   for (const tr of Array.from(doc.getElementsByTagName('translation'))) {
     for (const t of Array.from(tr.getElementsByTagName('text'))) {
       const key = t.getAttribute('for');
-      if (!key || translated.has(key)) continue;
       const text = mainText(t);
-      if (text) translated.set(key, text);
+      if (key && text && !translated.has(key)) translated.set(key, text);
     }
+    if (translated.size) break;
   }
 
   const getAttr = (el: Element, name: string) =>
@@ -235,7 +236,8 @@ export function parseTTML(xml: string): Lyrics {
     lines.push({
       start: begin ?? syllables[0]?.start,
       end: end ?? syllables[syllables.length - 1]?.end,
-      text: syllables.length ? undefined : (p.textContent ?? '').trim(),
+      // Line-synced: the line's own text, without inline translation or romanization spans.
+      text: syllables.length ? undefined : textWithout(p, ['x-translation', 'x-roman']),
       syllables,
       background: background.length ? background : undefined,
       agent: agent ?? undefined,
@@ -247,15 +249,21 @@ export function parseTTML(xml: string): Lyrics {
 }
 
 /** Text of an element without its background-vocal (`ttm:role="x-bg"`) spans, whitespace collapsed. */
-function mainText(el: Element): string {
-  let out = '';
-  for (const node of Array.from(el.childNodes)) {
-    if (node.nodeType === 3) out += node.textContent ?? '';
-    else if (node.nodeType === 1) {
-      const e = node as Element;
-      const role = e.getAttribute('ttm:role') ?? e.getAttributeNS(TTM, 'role');
-      if (role !== 'x-bg') out += mainText(e);
+const mainText = (el: Element): string => textWithout(el, ['x-bg']);
+
+/** Text of an element without the spans of the given `ttm:role`s, whitespace collapsed once at the end. */
+function textWithout(el: Element, roles: string[]): string {
+  const collect = (e: Element): string => {
+    let out = '';
+    for (const node of Array.from(e.childNodes)) {
+      if (node.nodeType === 3) out += node.textContent ?? '';
+      else if (node.nodeType === 1) {
+        const c = node as Element;
+        const role = c.getAttribute('ttm:role') ?? c.getAttributeNS(TTM, 'role');
+        if (!role || !roles.includes(role)) out += collect(c);
+      }
     }
-  }
-  return out.replace(/\s+/g, ' ').trim();
+    return out;
+  };
+  return collect(el).replace(/\s+/g, ' ').trim();
 }

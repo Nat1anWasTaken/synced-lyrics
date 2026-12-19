@@ -62,8 +62,13 @@ export const AmLyrics = forwardRef<AmLyricsElement, AmLyricsProps>(function AmLy
 
   const { lyrics, media, currentTime, playing, playbackRate, interludeMinGap, timeOffset, seekOnClick, showTranslation } = props;
   useEffect(() => {
-    el.current!.renderer.setOptions({ interludeMinGap, timeOffset, seekOnClick, showTranslation });
-  }, [interludeMinGap, timeOffset, seekOnClick, showTranslation]);
+    el.current!.renderer.setOptions({ interludeMinGap, timeOffset, seekOnClick });
+  }, [interludeMinGap, timeOffset, seekOnClick]);
+  // Through the attribute, which the element reads back whenever another attribute changes;
+  // leaving the prop out restores the default (shown).
+  useEffect(() => {
+    el.current!.toggleAttribute('no-translation', showTranslation === false);
+  }, [showTranslation]);
   useEffect(() => {
     el.current!.lyrics = lyrics ?? null;
   }, [lyrics]);

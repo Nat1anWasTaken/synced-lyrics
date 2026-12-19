@@ -192,14 +192,17 @@ export const STYLES = /* css */ `
 .aml-tr {
   position: relative;
   max-width: min(${MAX_WIDTH_RATIO * 100}%, var(--am-lyrics-max-line-width, 100%));
-  margin-top: ${n(TRANSLATION_GAP_EM / TRANSLATION_SIZE_EM)}em;
+  margin-top: ${n(TRANSLATION_GAP_EM)}em;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-align: left;
+}
+/* The type is set on the text, so the row's max-width resolves at the line's size, like .aml-rows. */
+.aml-tr-t {
   font-size: ${n(TRANSLATION_SIZE_EM)}em;
   font-weight: var(--am-lyrics-translation-font-weight, ${TRANSLATION_WEIGHT});
   letter-spacing: ${n(TRANSLATION_LETTER_SPACING_EM)}em;
   line-height: ${n(TRANSLATION_ROW_HEIGHT_EM / TRANSLATION_SIZE_EM)}em;
-  white-space: normal;
-  overflow-wrap: break-word;
-  text-align: left;
 }
 .aml-end .aml-tr { margin-left: auto; text-align: right; }
 .aml-no-tr .aml-tr { display: none; }

@@ -30,7 +30,9 @@
   /** @type {import('./index.js').AmLyricsElement} */
   export let element = undefined;
 
-  $: if (element) element.renderer.setOptions({ interludeMinGap, timeOffset, seekOnClick, showTranslation });
+  $: if (element) element.renderer.setOptions({ interludeMinGap, timeOffset, seekOnClick });
+  // Through the attribute, which the element reads back whenever another attribute changes.
+  $: if (element) element.toggleAttribute('no-translation', showTranslation === false);
   $: if (element) element.lyrics = lyrics;
   $: if (element) element.media = media;
   $: if (element && currentTime != null) element.currentTime = currentTime;
