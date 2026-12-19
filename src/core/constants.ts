@@ -30,6 +30,13 @@ export const MAX_WIDTH_RATIO = 0.85;
  * (Screen y 237 pt; the view starts under the header at 163 pt.)
  */
 export const ANCHOR_EM = 74.8 / 34;
+/**
+ * In Apple Music's full-screen layout (artwork and controls on the left,
+ * lyrics filling the height on the right; measured at 1920 × 1080) the
+ * active line's top sits 315 px down the 1080 px pane: 29 % of its height.
+ * Not applied by default: set `--am-lyrics-anchor: 29%` in such a layout.
+ */
+export const ANCHOR_WIDE = 0.29;
 /** Lines fade in over the top 63.6 pt of the view and fade out over the bottom 160 pt. */
 export const FADE_TOP_EM = 63.6 / 34;
 export const FADE_BOTTOM_EM = 160 / 34;

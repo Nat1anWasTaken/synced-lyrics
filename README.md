@@ -135,6 +135,27 @@ toggle.addEventListener('click', () => {
 
 Like the lyrics, they're all transparent and white, added with `plus-lighter`, so they light up whatever is behind them. Their default sizes are the phone's sizes in pt, taken as CSS px.
 
+### Responsive controls: `--am-unit`
+
+Every control's lengths are the phone's pt multiplied by `--am-unit` (default `1px`). Set it once on a container and the buttons, progress bar, song name and artwork inside all scale together. It's registered as a `<length>`, so container query units resolve where you set it:
+
+```css
+.player { container-type: size; }
+
+/* Phone-shaped screens: the phone's layout, scaled to fit, never smaller than the phone. */
+.player .screen { --am-unit: clamp(1px, min(100cqw / 402, 100cqh / 874), 2px); }
+
+/* Desktop and landscape tablets: a column of the phone's large layout, as wide as its 338 pt progress bar. */
+@container (min-width: 720px) and (min-aspect-ratio: 1) {
+  .player .screen {
+    --col: min(31.875cqw, 100cqh * 0.86 / 1.516);
+    --am-unit: calc(var(--col) / 338);   /* 1.81 px at 1920 × 1080, as Apple Music draws it */
+  }
+}
+```
+
+Write your own layout's lengths in the same unit (`calc(32 * var(--am-unit))` is 32 pt) so they scale too. The demo (`npm run dev`, then open `/demo/`) has phone, tablet and desktop presets that use this, with every measurement in its CSS.
+
 ### `<am-icon-button>`
 
 A transport button. Pressing it shows the lyric highlight as a circle around the glyph while the glyph sinks; releasing lets the circle widen and fade and the glyph spring back. When `icon` changes, for example in a `click` handler, the old glyph shrinks away and the new one springs in with a slight overshoot. If the icon changes while the button is held, the swap waits for the release, as it does on the phone.
@@ -149,7 +170,7 @@ It fires ordinary `click` events and works with Enter and Space. Custom glyphs t
 
 | Custom property | Default |
 | --- | --- |
-| `--am-icon-button-size` | `61.6px` (the highlight's diameter; the glyphs scale with it) |
+| `--am-icon-button-size` | 61.6 × `--am-unit` (the highlight's diameter; the glyphs scale with it) |
 | `--am-icon-button-glyph-size` | the button size (the glyph's 61.6 pt drawing area; set it to `61.6px` to keep the phone's glyph size in a smaller button) |
 | `--am-icon-button-color` | `#fff` |
 | `--am-icon-button-blend-mode` | `plus-lighter` |
@@ -172,7 +193,7 @@ Scrubbing works as it does on the phone. Press, and the bar thickens and brighte
 
 | Custom property | Default |
 | --- | --- |
-| `--am-progress-scale` | `1` (1 = the phone's size; scales thickness, text and spacing) |
+| `--am-progress-scale` | `1` (1 = the phone's size at `--am-unit`; scales thickness, text and spacing) |
 | `--am-progress-color` | `#fff` |
 | `--am-progress-blend-mode` | `plus-lighter` |
 | `--am-progress-font-family` | SF Pro, then Noto Sans |
@@ -182,7 +203,7 @@ Parts: `bar`, `track`, `fill`, `labels`.
 
 ### `<am-cover>`
 
-Album artwork with Apple's continuous ("squircle") corners at any size. Attributes `src`, `srcset`, `sizes`, `alt`, `loading` (default `lazy`), `crossorigin` and `referrerpolicy` pass through to the image. Size it with `--am-cover-size` (default 72 px) or `width`. `--am-cover-placeholder` is shown until the image loads, and the image is `::part(image)`.
+Album artwork with Apple's continuous ("squircle") corners at any size. Attributes `src`, `srcset`, `sizes`, `alt`, `loading` (default `lazy`), `crossorigin` and `referrerpolicy` pass through to the image. Size it with `--am-cover-size` (default 72 × `--am-unit`) or `width`. `--am-cover-placeholder` is shown until the image loads, and the image is `::part(image)`.
 
 ### `<am-song-info>`
 
@@ -192,7 +213,7 @@ The element is as wide as you make it; the fade ends at its right edge. On the p
 
 | Custom property | Default |
 | --- | --- |
-| `--am-song-info-scale` | `1` (1 = the phone's size) |
+| `--am-song-info-scale` | `1` (1 = the phone's size at `--am-unit`) |
 | `--am-song-info-color` | `#fff` |
 | `--am-song-info-blend-mode` | `plus-lighter` |
 | `--am-song-info-font-family` | SF Pro, then Noto Sans |
@@ -274,15 +295,16 @@ To use another font, set `--am-lyrics-font-family` (or the `fontFamily` prop / `
 
 The component works at any size and keeps adapting while its box is resized. Every length (padding, row pitch, line gap, anchor, fades, dots, blur, lift, fill ramp) is in `em` of the lyric font size. By default the font size follows the component's own box, through container query units:
 
-$$\text{font size} = \operatorname{clamp}\left(16\,\text{px},\ 34\,\text{px} \times \min\left(\frac{\text{width}}{402},\ \frac{\text{height}}{711}\right),\ 128\,\text{px}\right)$$
+$$\text{font size} = \operatorname{clamp}\left(16\,\text{px},\ 34\,\text{px} \times \min\left(\frac{\text{width}}{402},\ \frac{\text{height}}{632}\right),\ 128\,\text{px}\right)$$
 
-402 × 711 is the iPhone's lyrics view that every constant was measured in (402 pt wide, from under the 163 pt header to the bottom of the 874 pt screen). So:
+402 × 711 is the iPhone's lyrics view that every constant was measured in (402 pt wide, from under the 163 pt header to the bottom of the 874 pt screen). That view is bound by its width, so:
 
-- at 402 × 711 the component is the phone, at exactly 34 px;
-- at other sizes with the same aspect ratio, it is the phone scaled uniformly (804 × 1422 is the phone at 2×);
-- a box wider than the phone's aspect ratio is limited by its height, so it shows as many lines as the phone; a taller box is limited by its width, so lines wrap as on the phone.
+- at 402 × 711 the component is the phone, at exactly 34 px, and any box at least 1.57 times as tall as it is wide is the phone scaled to its width;
+- a wider box (a desktop or tablet pane) is limited by its height. 632 is fitted to Apple Music's full-screen lyrics at 1920 × 1080, where the 1061 × 1080 lyrics pane sets the text at about 58 px.
 
 The anchor (where the active line sits) and the edge fades are capped at 25 %, 15 % and 30 % of the height, so short boxes such as a 200 px player bar keep a clear band for the active line. At the phone's proportions they're 10.5 %, 8.9 % and 22.5 %, so the caps don't apply there.
+
+Where the active line belongs depends on the layout around the lyrics, which the component can't see: a phone-style pane squeezed between a header and the controls has the same shape as a desktop pane. So the anchor stays at the phone's 2.2 em unless you move it. In a full-screen layout like Apple Music's on desktop (artwork and controls on the left, the lyrics filling the height on the right), set `--am-lyrics-anchor: 29%`. That's where Apple puts the active line's top there (`constants.ANCHOR_WIDE`).
 
 To pin the size, set `--am-lyrics-font-size` (or the `fontSize` prop): `34px` gives the phone's measurements in any box. The component re-measures on its own whenever its size, font size or anchor changes. Browsers without container query units (before Chrome 105, Safari 16 and Firefox 110) use 34 px.
 
@@ -297,7 +319,7 @@ To pin the size, set `--am-lyrics-font-size` (or the `fontSize` prop): `34px` gi
 | `--am-lyrics-font-weight` | `640` | Matches SF Pro's stems in the recording |
 | `--am-lyrics-color` | `#fff` | |
 | `--am-lyrics-blend-mode` | `plus-lighter` | Lyrics add light to what's behind them, as on iOS. Use `normal` on light backgrounds |
-| `--am-lyrics-anchor` | `min(2.2em, 25%)` | Distance from the top to the active line |
+| `--am-lyrics-anchor` | `min(2.2em, 25%)` | Distance from the top to the active line; `29%` for a desktop full-screen layout (see [Sizing](#sizing)) |
 | `--am-lyrics-fade-top` / `--am-lyrics-fade-bottom` | `min(1.87em, 15%)` / `min(4.7em, 30%)` | Edge fades |
 | `--am-lyrics-padding-inline` | `0.95em` | |
 | `--am-lyrics-letter-spacing` | `0.0074em` | |

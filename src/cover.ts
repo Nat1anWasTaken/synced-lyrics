@@ -1,4 +1,5 @@
 import { COVER_CORNER_EXTENT, COVER_CORNER_RADIUS, COVER_CORNER_SUPERELLIPSE } from './core/constants.js';
+import { pt, registerUnit } from './core/unit.js';
 import { BaseElement } from './core/motion.js';
 
 const pct = (v: number) => `${+(v * 100).toFixed(2)}%`;
@@ -7,7 +8,7 @@ const STYLE = /* css */ `
 :host {
   display: inline-block;
   position: relative;
-  width: var(--am-cover-size, 72px);
+  width: var(--am-cover-size, ${pt(72)});
   aspect-ratio: 1;
   vertical-align: middle;
   border-radius: ${pct(COVER_CORNER_RADIUS)};
@@ -17,7 +18,7 @@ const STYLE = /* css */ `
 }
 :host([hidden]) { display: none; }
 @supports not (aspect-ratio: 1) {
-  :host { height: var(--am-cover-size, 72px); }
+  :host { height: var(--am-cover-size, ${pt(72)}); }
 }
 @supports (corner-shape: superellipse(2)) {
   :host {
@@ -96,6 +97,7 @@ declare global {
 
 /** Register `<am-cover>` (idempotent). */
 export function defineAmCover(tag = 'am-cover'): typeof AmCoverElement {
+  registerUnit();
   if (typeof customElements !== 'undefined' && !customElements.get(tag)) customElements.define(tag, AmCoverElement);
   return AmCoverElement;
 }

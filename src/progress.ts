@@ -15,6 +15,7 @@ import {
   SCRUB_TRACK_ALPHA,
   SCRUB_ZETA,
 } from './core/constants.js';
+import { registerUnit, UNIT } from './core/unit.js';
 import { BaseElement, Channel, eventTime, now, prefersReducedMotion } from './core/motion.js';
 import { DEFAULT_FONT_FAMILY } from './core/styles.js';
 
@@ -30,7 +31,7 @@ const STYLE = /* css */ `
   position: relative;
   height: ${pt(HEIGHT)};
   font-family: var(--am-progress-font-family, ${DEFAULT_FONT_FAMILY});
-  font-size: calc(${PROGRESS_LABEL_SIZE}px * var(--am-progress-scale, 1));
+  font-size: calc(${PROGRESS_LABEL_SIZE} * ${UNIT} * var(--am-progress-scale, 1));
   font-weight: var(--am-progress-font-weight, ${PROGRESS_LABEL_WEIGHT});
   font-synthesis: none;
   color: var(--am-progress-color, #fff);
@@ -530,6 +531,7 @@ declare global {
 
 /** Register `<am-progress>` (idempotent). */
 export function defineAmProgress(tag = 'am-progress'): typeof AmProgressElement {
+  registerUnit();
   if (typeof customElements !== 'undefined' && !customElements.get(tag)) customElements.define(tag, AmProgressElement);
   return AmProgressElement;
 }
