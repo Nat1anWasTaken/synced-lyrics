@@ -2,7 +2,11 @@ import { LyricsRenderer, type LineClickDetail, type RendererOptions } from './co
 import type { Lyrics, LyricsInput } from './core/types.js';
 
 const HOST_STYLE = `
-:host { display: block; position: relative; height: 100%; min-height: 200px; contain: content; }
+/* No layout or paint containment here: either makes the host an isolated
+   stacking context, and the lyrics' plus-lighter blend would then only see
+   the host's own transparent pixels instead of the background behind it.
+   The viewport inside carries the containment. */
+:host { display: block; position: relative; height: 100%; min-height: 200px; contain: style; }
 :host([hidden]) { display: none; }
 /* Fill the host even when its height comes only from min-height (a percentage height wouldn't resolve). */
 .aml-root { position: absolute !important; inset: 0; }
