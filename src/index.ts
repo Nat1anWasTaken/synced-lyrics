@@ -16,3 +16,5 @@ export { AmProgressElement, defineAmProgress, formatTime } from './progress.js';
 export type { ScrubDetail } from './progress.js';
 export { AmCoverElement, defineAmCover } from './cover.js';
 export { AmSongInfoElement, defineAmSongInfo } from './song-info.js';
+export { watchIdle } from './idle.js';
+export type { IdleOptions, IdleWatcher } from './idle.js';

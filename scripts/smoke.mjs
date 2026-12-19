@@ -23,7 +23,7 @@ for (const [entry, names] of [
   const m = await import(`../dist/${entry}.js`);
   for (const n of names) assert.ok(m[n], `synced-lyrics/${entry} is missing ${n}`);
 }
-for (const name of ['AmIconButtonElement', 'AmProgressElement', 'AmCoverElement', 'AmSongInfoElement', 'ICONS', 'defineIcon']) assert.ok(root[name], `synced-lyrics is missing export ${name}`);
+for (const name of ['watchIdle', 'AmIconButtonElement', 'AmProgressElement', 'AmCoverElement', 'AmSongInfoElement', 'ICONS', 'defineIcon']) assert.ok(root[name], `synced-lyrics is missing export ${name}`);
 
 const react = await import('../dist/react.js');
 for (const name of ['AmLyrics', 'AmLyricsBackground', 'AmIconButton', 'AmProgress', 'AmCover', 'AmSongInfo']) assert.ok(react[name], `synced-lyrics/react is missing ${name}`);

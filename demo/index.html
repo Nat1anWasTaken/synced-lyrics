@@ -82,6 +82,27 @@
     .transport { grid-area: 5 / 2; margin-top: calc(1 * var(--u)); gap: calc((70.7 - 61.6) * var(--u)); }
     /* The lyrics keep their own size here (it follows the pane's height); the active line's top sits 29 % down. */
     am-lyrics { grid-area: 1 / 3 / -1; height: 100%; margin-left: calc(22.2cqw - var(--col) / 2); --am-lyrics-font-size: initial; --am-lyrics-anchor: 29%; }
+
+    /*
+     * Idle (watchIdle sets [idle] on the screen: 3 s without the pointer moving,
+     * the pointer outside, or the window in the background). The progress bar,
+     * transport and the favourite and more buttons fade out, and the artwork and
+     * song name slide down by --idle-shift (half the height the controls took, set
+     * from script) so they sit in the middle of the column. Each fade and move is
+     * on the element that carries the plus-lighter blend: opacity or a transform
+     * on a wrapper would isolate it and the controls would lose their blend.
+     */
+    am-cover, am-song-info { transition: translate 0.7s cubic-bezier(0.4, 0, 0.2, 1); }
+    am-progress, .transport am-icon-button, .song am-icon-button { transition: opacity 0.35s ease 0.1s, visibility 0s; }
+    .screen[idle] { cursor: none; }
+    .screen[idle] am-cover, .screen[idle] am-song-info { translate: 0 var(--idle-shift, 0px); }
+    .screen[idle] am-progress, .screen[idle] .transport am-icon-button, .screen[idle] .song am-icon-button {
+      opacity: 0; visibility: hidden; pointer-events: none;
+      transition: opacity 0.35s ease, visibility 0s 0.35s;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    am-cover, am-song-info { transition: none !important; }
   }
 
   .tools { display: flex; gap: 12px; align-items: center; justify-content: center; max-width: min(720px, 100%); flex-wrap: wrap; }
@@ -130,7 +151,7 @@
   </div>
   <div class="hint">Drag the progress bar to scrub, tap a lyric line to jump, drop an image on the screen, or drag its corner to resize. Larger presets are scaled down to fit the window, keeping their shape. Size: <code id="size"></code></div>
   <script type="module">
-    import '../dist/index.js';
+    import { watchIdle } from '../dist/index.js';
     import { SAMPLE } from './sample.js';
     import { paintCover } from './covers.js';
 
@@ -225,6 +246,19 @@
       songInfo.setAttribute('variant', wide ? 'large' : 'compact');
       size.textContent = `${Math.round(width)} × ${Math.round(height)}`;
     }).observe(phone);
+
+    // Idle: the controls fade and the artwork and song name settle into the middle
+    // of the column (only the wide layout's CSS uses [idle]; see the @container rule).
+    const screen = document.querySelector('.screen');
+    const songRow = document.querySelector('.song');
+    const transport = document.querySelector('.transport');
+    watchIdle(screen);
+    // Half the height under the song name that the controls take, so the rest centres in the column.
+    // offsetTop ignores the idle translate, so this measures the resting layout.
+    new ResizeObserver(() => {
+      const gap = transport.offsetTop + transport.offsetHeight - (songRow.offsetTop + songRow.offsetHeight);
+      screen.style.setProperty('--idle-shift', `${Math.max(0, gap / 2)}px`);
+    }).observe(screen);
 
     // Presets: a device's screen, scaled down (keeping its shape) when the window is smaller.
     const presets = [...document.querySelectorAll('.preset')];
