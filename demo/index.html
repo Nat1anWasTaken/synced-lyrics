@@ -3,25 +3,33 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>am-lyrics demo</title>
+<title>synced-lyrics demo</title>
 <link rel="icon" href="data:," />
 <style>
   html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Noto Sans", sans-serif; }
   body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; box-sizing: border-box; min-height: 100%; height: auto; }
-  /* The lyrics view is the iPhone's (402 × 711), so the text is exactly 34 px. Drag the corner to resize: everything scales. */
+  /* The phone's Now Playing screen, in pt: 402 × 874. Drag the corner to resize: the lyrics scale, the controls keep their phone size. */
   .phone {
-    position: relative; width: 402px; height: 781px; border-radius: 44px; overflow: hidden;
-    resize: both; min-width: 200px; min-height: 220px; max-width: calc(100vw - 48px);
+    position: relative; width: 402px; height: 874px; border-radius: 44px; overflow: hidden;
+    resize: both; min-width: 280px; min-height: 520px; max-width: calc(100vw - 48px);
     background: #1d140a;
     box-shadow: 0 30px 80px rgba(0,0,0,.5);
   }
-  /* The flowing background is made from the cover image; the lyrics sit on top of it and blend into it. */
-  am-lyrics-background { position: absolute; inset: 0; }
-  am-lyrics { position: absolute; inset: 70px 0 0 0; height: auto; min-height: 0; }
   .phone.drop { outline: 2px dashed #fff8; outline-offset: -8px; }
-  .controls { display: flex; gap: 12px; align-items: center; width: 402px; flex-wrap: wrap; }
+  /* The flowing background is made from the cover image; everything on the screen sits on top of it and blends into it. */
+  am-lyrics-background { position: absolute; inset: 0; }
+  .screen { display: flex; flex-direction: column; height: 100%; }
+  /* Header: 71.4 pt artwork, 32 pt from the left, 95 pt from the top. */
+  header { display: flex; align-items: center; gap: 12px; padding: 95px 32px 0; }
+  header am-cover { --am-cover-size: 71.4px; flex: none; }
+  header b, header span { display: block; color: #fff; font-size: 15px; }
+  header span { opacity: .55; font-weight: 500; }
+  am-lyrics { position: relative; flex: 1; height: auto; min-height: 0; }
+  /* Controls: the progress bar is inset 31.7 pt each side; the transport buttons sit 107.9 pt apart. */
+  .controls { flex: none; padding: 0 31.7px 104px; }
+  .transport { display: flex; justify-content: center; gap: calc(107.9px - 61.6px); margin-top: 28px; }
+  .tools { display: flex; gap: 12px; align-items: center; width: 402px; flex-wrap: wrap; }
   .hint { color: #888; width: 402px; text-align: center; }
-  .controls input[type=range] { flex: 1; }
   button, label.button { background: #2a2a2a; color: #eee; border: 1px solid #444; border-radius: 8px; padding: 6px 12px; cursor: pointer; font: inherit; }
   label.button input { display: none; }
   code { color: #aaa; }
@@ -30,47 +38,65 @@
 <body>
   <div class="phone" id="phone">
     <am-lyrics-background id="bg">
-      <am-lyrics id="lyrics" autoplay></am-lyrics>
+      <div class="screen">
+        <header>
+          <am-cover id="art" alt="Cover"></am-cover>
+          <div><b>Sample Song</b><span>synced-lyrics</span></div>
+        </header>
+        <am-lyrics id="lyrics"></am-lyrics>
+        <div class="controls">
+          <am-progress id="progress" label="Song position"></am-progress>
+          <div class="transport">
+            <am-icon-button id="prev" icon="backward"></am-icon-button>
+            <am-icon-button id="toggle" icon="pause"></am-icon-button>
+            <am-icon-button id="next" icon="forward"></am-icon-button>
+          </div>
+        </div>
+      </div>
     </am-lyrics-background>
   </div>
-  <div class="controls">
-    <button id="toggle">Pause</button>
-    <input id="scrub" type="range" min="0" max="56" step="0.01" value="0" />
-    <code id="time">0:00.0</code>
-  </div>
-  <div class="controls">
-    <button id="next">Next cover</button>
+  <div class="tools">
+    <button id="next-cover">Next cover</button>
     <label class="button">Choose image…<input id="file" type="file" accept="image/*" /></label>
     <code id="cover"></code>
   </div>
-  <div class="hint">Drag the bottom-right corner to resize, or drop an image on the phone. Size: <code id="size"></code></div>
+  <div class="hint">Drag the progress bar to scrub, tap a lyric line to jump, drop an image on the phone, or drag its corner to resize. Size: <code id="size"></code></div>
   <script type="module">
     import '../dist/index.js';
     import { SAMPLE } from './sample.js';
     import { paintCover } from './covers.js';
 
-    const el = document.getElementById('lyrics');
+    const LENGTH = 56;
+    const lyrics = document.getElementById('lyrics');
     const bg = document.getElementById('bg');
-    const scrub = document.getElementById('scrub');
-    const time = document.getElementById('time');
+    const art = document.getElementById('art');
+    const progress = document.getElementById('progress');
     const toggle = document.getElementById('toggle');
     const coverLabel = document.getElementById('cover');
-    el.lyrics = SAMPLE;
 
+    lyrics.lyrics = SAMPLE;
+    progress.duration = LENGTH;
+
+    // The cover feeds both the flowing background and the header artwork.
     let coverIndex = 0;
     let coverName = '';
     const showCover = () => {
       const c = paintCover(coverIndex++);
       bg.image = c;
+      art.src = c.toDataURL();
       coverName = c.coverName;
     };
     // Where the background draws: "worker" (off the main thread), "main", or "css" (no WebGL2).
     bg.addEventListener('load', () => (coverLabel.textContent = `${coverName} · drawn in: ${bg.renderer.mode}`));
+    bg.addEventListener('error', (e) => (coverLabel.textContent = String(e.detail.error)));
     showCover();
-    document.getElementById('next').onclick = showCover;
+    document.getElementById('next-cover').onclick = showCover;
+    let fileUrl = '';
     const showFile = (file) => {
       if (!file || !file.type.startsWith('image/')) return;
       bg.image = file; // a File is a Blob: decoded off the main thread
+      if (fileUrl) URL.revokeObjectURL(fileUrl);
+      art.src = fileUrl = URL.createObjectURL(file);
       coverName = file.name;
     };
     document.getElementById('file').onchange = (e) => showFile(e.target.files[0]);
@@ -78,27 +104,42 @@
     phone.addEventListener('dragover', (e) => { e.preventDefault(); phone.classList.add('drop'); });
     phone.addEventListener('dragleave', () => phone.classList.remove('drop'));
     phone.addEventListener('drop', (e) => { e.preventDefault(); phone.classList.remove('drop'); showFile(e.dataTransfer.files[0]); });
-    bg.addEventListener('error', (e) => (coverLabel.textContent = String(e.detail.error)));
 
-    toggle.onclick = () => {
-      el.playing = !el.playing;
+    // The lyrics own the clock; the progress bar mirrors it.
+    const setPlaying = (p) => {
+      lyrics.playing = p;
+      progress.playing = p;
+      toggle.icon = p ? 'pause' : 'play';
     };
-    scrub.oninput = () => (el.currentTime = +scrub.value);
-    el.addEventListener('lineclick', (e) => console.log('lineclick', e.detail));
+    const seek = (t) => {
+      lyrics.currentTime = t;
+      progress.currentTime = t;
+    };
+    setPlaying(true);
+
+    toggle.addEventListener('click', () => setPlaying(!lyrics.playing));
+    document.getElementById('prev').addEventListener('click', () => seek(0));
+    document.getElementById('next').addEventListener('click', () => {
+      const t = lyrics.currentTime;
+      const next = lyrics.lyrics.lines.find((l) => l.start > t + 0.05);
+      seek(next ? next.start : 0);
+    });
+    progress.addEventListener('seek', (e) => {
+      e.preventDefault();
+      seek(e.detail.time);
+    });
+    lyrics.addEventListener('lineclick', (e) => (progress.currentTime = e.detail.time));
+
+    // Loop the sample (checked four times a second; nothing runs per frame).
+    setInterval(() => {
+      if (lyrics.currentTime >= LENGTH) seek(0);
+    }, 250);
+
     const size = document.getElementById('size');
     new ResizeObserver(([e]) => {
       const { width, height } = e.contentRect;
-      size.textContent = `${Math.round(width)} × ${Math.round(height)}, font ${getComputedStyle(el.renderer.element.querySelector('.aml-viewport')).fontSize}`;
-    }).observe(el);
-    const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
-    (function tick() {
-      const t = el.currentTime;
-      if (t > 56) el.currentTime = 0;
-      if (document.activeElement !== scrub) scrub.value = t;
-      time.textContent = fmt(t);
-      toggle.textContent = el.playing ? 'Pause' : 'Play';
-      requestAnimationFrame(tick);
-    })();
+      size.textContent = `${Math.round(width)} × ${Math.round(height)}`;
+    }).observe(phone);
   </script>
 </body>
 </html>

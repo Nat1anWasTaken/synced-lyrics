@@ -10,3 +10,8 @@ export type { BackgroundOptions } from './background/renderer.js';
 export { prepareArtwork, ART_SIZE } from './background/image.js';
 export type { BackgroundImageSource } from './background/image.js';
 export { AmLyricsBackgroundElement, defineAmLyricsBackground } from './background-element.js';
+export { AmIconButtonElement, defineAmIconButton } from './icon-button.js';
+export { ICONS, defineIcon, roundedPolygon } from './core/icons.js';
+export { AmProgressElement, defineAmProgress, formatTime } from './progress.js';
+export type { ScrubDetail } from './progress.js';
+export { AmCoverElement, defineAmCover } from './cover.js';

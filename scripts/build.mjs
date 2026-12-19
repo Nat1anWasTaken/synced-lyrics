@@ -35,7 +35,16 @@ const workerSource = {
 const common = { bundle: true, target: 'es2022', sourcemap: true, logLevel: 'info', plugins: [workerSource] };
 const builds = [
   {
-    entryPoints: { index: 'src/index.ts', element: 'src/element.ts', background: 'src/background-element.ts', react: 'src/bindings/react.tsx', svelte: 'src/bindings/svelte.ts' },
+    entryPoints: {
+      index: 'src/index.ts',
+      element: 'src/element.ts',
+      'icon-button': 'src/icon-button.ts',
+      progress: 'src/progress.ts',
+      cover: 'src/cover.ts',
+      background: 'src/background-element.ts',
+      react: 'src/bindings/react.tsx',
+      svelte: 'src/bindings/svelte.ts',
+    },
     outdir: 'dist',
     format: 'esm',
     splitting: true,

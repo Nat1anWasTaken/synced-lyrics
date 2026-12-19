@@ -1,6 +1,6 @@
 # synced-lyrics
 
-Apple Music style time-synced lyrics as a framework-agnostic web component (`<am-lyrics>`), and the flowing album-art background that goes behind them (`<am-lyrics-background>`), with React and Svelte bindings.
+Apple Music style time-synced lyrics as a framework-agnostic web component (`<am-lyrics>`), and the flowing album-art background that goes behind them (`<am-lyrics-background>`), with React and Svelte bindings. Alongside them, the Now Playing screen's transport buttons (`<am-icon-button>`), progress bar (`<am-progress>`) and artwork (`<am-cover>`).
 
 Not affiliated with or endorsed by Apple. "Apple Music" describes the visual style this component recreates.
 
@@ -102,6 +102,95 @@ r.attachMedia(audio);
 ```
 
 For your own render loop, pass `{ autoFrame: false }` and call `r.renderFrame(nowSeconds)`.
+
+## Now Playing controls
+
+Three more elements recreate the controls under the lyrics on the phone's Now Playing screen. They're registered by `import 'synced-lyrics'`, or one at a time:
+
+```js
+import 'synced-lyrics/icon-button'; // <am-icon-button>
+import 'synced-lyrics/progress';    // <am-progress>
+import 'synced-lyrics/cover';       // <am-cover>
+```
+
+```html
+<am-cover src="/art.jpg" alt="Album name" style="--am-cover-size: 72px"></am-cover>
+<am-progress id="bar" style="width: 338px"></am-progress>
+<am-icon-button icon="backward"></am-icon-button>
+<am-icon-button id="toggle" icon="pause"></am-icon-button>
+<am-icon-button icon="forward"></am-icon-button>
+```
+
+```js
+const audio = document.querySelector('audio');
+bar.media = audio;                       // follows the <audio>/<video>, seeks it when scrubbed
+toggle.addEventListener('click', () => {
+  if (audio.paused) audio.play(); else audio.pause();
+  toggle.icon = audio.paused ? 'play' : 'pause'; // the glyph swap animates itself
+});
+```
+
+Like the lyrics, all three are transparent and white, added with `plus-lighter`, so they light up whatever is behind them. Their default sizes are the phone's sizes in pt, taken as CSS px.
+
+### `<am-icon-button>`
+
+A transport button. Pressing it shows the lyric highlight as a circle around the glyph while the glyph sinks; releasing lets the circle widen and fade and the glyph spring back. When `icon` changes, for example in a `click` handler, the old glyph shrinks away and the new one springs in with a slight overshoot. If the icon changes while the button is held, the swap waits for the release, as it does on the phone.
+
+| Attribute | Meaning |
+| --- | --- |
+| `icon` | `play`, `pause`, `forward` (or `next`), `backward` (or `previous`), or a name registered with `defineIcon` |
+| `label` | Accessible name (defaults from the icon: "Play", "Pause", "Next", "Previous") |
+| `disabled` | Not pressable; dimmed |
+
+It fires ordinary `click` events and works with Enter and Space. Custom glyphs take SVG path data in pt, centred on the origin, within the 61.6 pt button: `defineIcon('shuffle', 'M…')`.
+
+| Custom property | Default |
+| --- | --- |
+| `--am-icon-button-size` | `61.6px` (the highlight's diameter; the glyphs scale with it) |
+| `--am-icon-button-color` | `#fff` |
+| `--am-icon-button-blend-mode` | `plus-lighter` |
+| `--am-icon-button-disabled-opacity` | `0.35` |
+
+### `<am-progress>`
+
+The playback position bar, with the elapsed and remaining times under it ("0:25", "−3:32"). It fills its width (338 px is the phone's).
+
+Drive it with `media` (an `<audio>`/`<video>`), or with the `duration`, `current-time`, `playing` and `playback-rate` attributes or their properties. While playing, the elapsed part is one linear compositor animation to the end of the track, and the times update once a second.
+
+Scrubbing works as it does on the phone. Press, and the bar thickens and brightens. Drag, and the position moves 1 : 1 with the pointer from wherever it was. A tap alone doesn't seek, unless you add `seek-on-tap`. Dragging past either end stretches the bar with resistance. On release it seeks. With the keyboard it's a `role="slider"`: the arrow keys step ±5 s, Page Up/Down ±10 %, and Home/End jump to either end.
+
+| Event | Detail |
+| --- | --- |
+| `scrubstart` | `{ time }` when pressed |
+| `scrub` | `{ time }` while dragging |
+| `scrubend` | `{ time }` when released |
+| `seek` | `{ time }`; cancelable. Unless cancelled, a bound `media` element is seeked. Cancel it to seek your own player. |
+
+| Custom property | Default |
+| --- | --- |
+| `--am-progress-scale` | `1` (1 = the phone's size; scales thickness, text and spacing) |
+| `--am-progress-color` | `#fff` |
+| `--am-progress-blend-mode` | `plus-lighter` |
+| `--am-progress-font-family` | SF Pro, then Noto Sans |
+| `--am-progress-font-weight` | `600` |
+
+Parts: `bar`, `track`, `fill`, `labels`.
+
+### `<am-cover>`
+
+Album artwork with Apple's continuous ("squircle") corners at any size. Attributes `src`, `srcset`, `sizes`, `alt`, `loading` (default `lazy`), `crossorigin` and `referrerpolicy` pass through to the image. Size it with `--am-cover-size` (default 72 px) or `width`. `--am-cover-placeholder` is shown until the image loads, and the image is `::part(image)`.
+
+### React
+
+```tsx
+import { AmCover, AmIconButton, AmProgress } from 'synced-lyrics/react';
+
+<AmCover src={art} alt={album} size={72} />
+<AmProgress media={audioRef.current} style={{ width: 338 }} onSeek={(d) => console.log(d.time)} />
+<AmIconButton icon={playing ? 'pause' : 'play'} onClick={toggle} />
+```
+
+In Svelte (and anywhere else) use the elements directly: `<am-icon-button icon={playing ? 'pause' : 'play'} on:click={toggle} />`.
 
 ## Lyrics formats
 
@@ -294,6 +383,18 @@ All values are measured from the recordings unless marked otherwise.
 
 Background vocals are implemented and fill as they're sung, but don't appear in the recordings, so their size and timing are not measured. Apple's emphasis effect for long held words also doesn't appear, so it isn't implemented.
 
+### Controls
+
+Measured from a recording of the Now Playing screen (588 × 1280 px, so 1 pt = 1.46 px). Every edge is a sub-pixel fit.
+
+- **Glyphs.** The pause bars are 11.96 × 39.69 pt, 5.72 pt apart, with 3.08 pt corners. Play is an equilateral triangle 39.96 pt tall with 3.35 pt corners. It sits 3.5 pt right of centre and 0.34 pt lower than the pause bars, as on the phone. Forward and backward are two overlapping 21.7 × 25.56 pt triangles with 2.15 pt corners, placed 107.9 pt either side of play/pause.
+- **Press.** The highlight is the lyric highlight: white at +0.066, added so that every channel rises by the same amount. It's drawn as a circle that narrows from 61.6 to 55.2 pt (ease-in-out, 0.1425 s) and stays up at least 0.1 s. On release it widens back while fading out linearly over 0.34 s. The glyph sinks toward 75 % on a spring (ω 12.25, ζ 0.6).
+- **Glyph swap.** The old glyph shrinks to 20 % and fades out over 0.08 s. The new one springs in from 20 % on the same spring, fading in over 0.18 s. It overshoots by 6–9 % and settles in about 0.5 s.
+- **Progress bar.** A 6.93 pt capsule, inset 32 pt from the screen edges. The track is +0.162 white and the elapsed part +0.43, both added. The times are 12 pt semibold with tabular figures at +0.28, baseline 25.3 pt below the bar's centre line.
+- **Artwork corners.** Rendered corner shapes were compared with the recording's edge: CSS `border-radius: 19%` with `corner-shape: superellipse(1.5)` comes closest (RMS 0.13 px). Browsers without `corner-shape` get a 14.3 % circular radius (RMS 0.21 px).
+
+The recording contains no scrubbing, so the scrub state's thickness (12 pt), brightness, spring and stretch follow Apple Music's behaviour, but their numbers are estimates, marked as such in `constants.ts`. The press highlight on forward/backward is assumed to match play/pause.
+
 ### How it was checked
 
 A test page renders the component at 402×874 CSS px with device scale 3, the phone's exact geometry, and steps a deterministic clock at 60 fps. Screenshots were compared with the recorded frames at their exact timestamps:
@@ -302,6 +403,11 @@ A test page renders the component at 402×874 CSS px with device scale 3, the ph
 - Romanized Korean columns agree within 2–6 device px. The remainder comes from Hangul glyph bearings that differ between iOS's and macOS's copies of Apple SD Gothic Neo.
 - Brightness of each line agrees within ±8 %.
 - Spring trajectories agree up to Apple's own ±15 ms jitter in when a transition starts.
+
+The controls were checked the same way. The test page puts them where they are on the phone, renders at device scale 3, and downsamples to the recording's 588 × 1280 px. It replays a press-and-hold and a quick tap at the recorded times, freezing the compositor animations at each recorded frame's timestamp. The same measuring code then runs on both:
+
+- Glyph edges, tips and rounded corners agree within 0.2 px of the recording (0.15 pt), and the progress bar's thickness within 0.03 pt.
+- Frame by frame through a press and glyph swap, the highlight's brightness agrees within 0.008 (RMS, on a 0–1 scale) and the glyph's size within 1.3 % (press-and-hold) or 3 % (quick tap: in the recording, the tap's highlight lags its glyph by about a frame).
 
 ## Performance
 
@@ -328,9 +434,15 @@ Chrome doesn't run `filter: blur()` animations on the compositor, so the 0.12 s 
 
 Pass `{ compositor: false }` to the renderer to drive everything from `requestAnimationFrame` instead. Line motion also runs per frame while the reader scrolls by hand, and with a custom `now` clock.
 
+The controls work the same way. Each input (press, release, icon change, seek, play/pause) turns its closed-form curves into compositor animations of `scale`, `translate` or `opacity`, so nothing runs per frame. Under 6× CPU throttling in headless Chrome, a press costs a median of 3.4 ms of main-thread time and a release with a glyph swap 5.5 ms. While playing, the progress bar is one two-keyframe animation to the end of the track, and the only work is redrawing the times once a second. No `requestAnimationFrame` callbacks ran while playing.
+
+On a machine without GPU compositing, additive blending costs more. Set `--am-*-blend-mode: normal` if that matters more than the exact look.
+
 ## Accessibility
 
 The animated lines are `aria-hidden`. A visually hidden ordered list carries the full lyrics, with `aria-current` on the active line. With `prefers-reduced-motion`, lines move on a short critically damped spring with no stagger, and words don't lift.
+
+`<am-icon-button>` is a real `<button>` with an accessible name. `<am-progress>` is a `role="slider"` with the position as its value text ("0:25 of 3:57"). With `prefers-reduced-motion`, both change state without the springs, keeping only the highlight.
 
 ## Layout of the source
 
@@ -341,7 +453,12 @@ src/core/spring.ts      closed-form damped spring and tweens
 src/core/sample.ts      turns closed-form curves into compositor animations
 src/core/parse.ts       LRC / enhanced LRC / TTML / JSON
 src/core/styles.ts      CSS (prefixed aml-, works with or without shadow DOM)
+src/core/motion.ts      closed-form curves → compositor animations for the controls
+src/core/icons.ts       glyph outlines built from the measured geometry
 src/element.ts          <am-lyrics>
+src/icon-button.ts      <am-icon-button>
+src/progress.ts         <am-progress>
+src/cover.ts            <am-cover>
 src/background/         background: engine (WebGL2), shaders, worker, image loading, motion
 src/background-element.ts  <am-lyrics-background>
 src/bindings/           React components, Svelte actions and components
@@ -354,7 +471,7 @@ test/                   unit tests (node:test)
 ```bash
 npm install
 npm run build          # dist/: ESM, IIFE, type declarations, Svelte components
-npm test               # parser, spring and background unit tests
+npm test               # parser, spring, background and controls unit tests
 npm run smoke          # import every entry point without a DOM (SSR safety)
 npm run lint:package   # publint + "are the types wrong"
 npx http-server -c-1 -p 5173 .   # then open http://localhost:5173/demo/

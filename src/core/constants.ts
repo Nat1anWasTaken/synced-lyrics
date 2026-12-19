@@ -177,3 +177,132 @@ export const HIGHLIGHT_ALPHA = 0.07;
 export const HIGHLIGHT_FADE = 0.25;
 /** After the user scrolls by hand, auto-follow resumes after this idle time. */
 export const MANUAL_SCROLL_IDLE = 3;
+
+/* ===================================================================== */
+/*                         Now Playing controls                          */
+/* ===================================================================== */
+/**
+ * Measured from a 60 fps screen recording of Apple Music's Now Playing
+ * screen on an iPhone (402 × 874 pt, recorded at 588 × 1280 px, so
+ * 1 pt = 1.4627 px). Lengths here are in pt, times in seconds. Glyph and bar
+ * edges are sub-pixel fits (half-coverage crossings of lines fitted to each
+ * edge), so the numbers are better than the recording's pixel size.
+ */
+
+/* ------------------------------------------------------- icon button */
+
+/**
+ * The pressed highlight is the lyric highlight (white added with
+ * `plus-lighter`: every channel rises by the same 17 levels, +0.066 × white)
+ * drawn as a circle centred on the glyph.
+ *
+ * It appears at 61.6 pt and narrows to 55.2 pt; on release it widens back
+ * to 61.6 pt while fading out linearly over 0.34 s. Both moves are an
+ * ease-in-out (sine) over 0.1425 s (fit RMS 0.05 pt). It fades in with an
+ * ease-in (cubic) over 0.07 s, and stays at least 0.1 s, so a quick tap
+ * still shows it.
+ */
+export const BUTTON_SIZE = 61.6;
+export const BUTTON_HIGHLIGHT_ALPHA = 0.066;
+export const BUTTON_DISC_PRESSED = 55.2;
+export const BUTTON_DISC_DURATION = 0.1425;
+export const BUTTON_DISC_FADE_IN = 0.07;
+export const BUTTON_DISC_FADE_OUT = 0.34;
+export const BUTTON_DISC_MIN_HOLD = 0.1;
+
+/**
+ * The glyph sinks to 75 % on a spring (ω 12.25, ζ 0.6) while pressed, and
+ * springs back on release. The same spring (fit to 70 frames, RMS 0.3 %)
+ * brings a replacing glyph in: it starts at 20 % and transparent, fades in
+ * linearly over 0.18 s and overshoots by 6–9 % before settling, while the
+ * outgoing glyph shrinks to 20 % and fades out over 0.08 s.
+ */
+export const GLYPH_PRESSED_SCALE = 0.75;
+export const GLYPH_OMEGA = 12.25;
+export const GLYPH_ZETA = 0.6;
+export const GLYPH_IN_DELAY = 0.02;
+export const GLYPH_IN_SCALE = 0.2;
+export const GLYPH_IN_FADE = 0.18;
+export const GLYPH_OUT_SCALE = 0.2;
+export const GLYPH_OUT_DURATION = 0.08;
+
+/**
+ * Glyph outlines (pt, origin at the button's centre, y down). Corners are
+ * circular arcs whose radius was fit to how far each rounded corner falls
+ * short of its sharp vertex.
+ *
+ * Pause: two 11.96 × 39.69 bars 5.72 apart, corner radius 3.08.
+ * Play: an equilateral triangle, vertical edge at x = −13.74, tip at
+ *   x = +20.75 (so it sits 3.5 pt right of centre, as on the phone), 39.96 tall,
+ *   0.34 pt lower than the pause bars, corner radius 3.35.
+ * Forward / backward: two 21.7 × 25.56 triangles, the second starting
+ *   19.66 to the right of the first (they overlap by 2.07), corner radius 2.15.
+ *   The buttons sit 107.9 pt either side of play/pause.
+ */
+export const PAUSE_BAR_WIDTH = 11.96;
+export const PAUSE_BAR_HEIGHT = 39.69;
+export const PAUSE_GAP = 5.72;
+export const PAUSE_RADIUS = 3.08;
+export const PLAY_LEFT = -13.74;
+export const PLAY_TIP = 20.75;
+export const PLAY_HEIGHT = 39.96;
+export const PLAY_RADIUS = 3.35;
+export const PLAY_DY = 0.34;
+export const SKIP_TRIANGLE_WIDTH = 21.7;
+export const SKIP_TRIANGLE_HEIGHT = 25.56;
+export const SKIP_STEP = 19.66;
+export const SKIP_RADIUS = 2.15;
+export const SKIP_BUTTON_OFFSET = 107.9;
+
+/* ------------------------------------------------------- progress bar */
+
+/**
+ * A 6.93 pt capsule, inset 32 pt from the screen edges (338.1 pt long on
+ * the phone). Both parts are white added with `plus-lighter`: the track
+ * +0.162 (about the level of inactive lyrics), the elapsed part +0.43
+ * (means over 4,300 samples on varied backgrounds).
+ * The elapsed part ends in a straight edge and moves at constant speed.
+ */
+export const PROGRESS_THICKNESS = 6.93;
+export const PROGRESS_TRACK_ALPHA = 0.162;
+export const PROGRESS_FILL_ALPHA = 0.43;
+/**
+ * Times under the bar: SF Pro 12 pt semibold with tabular figures,
+ * +0.28 white (plus-lighter), baseline 25.3 pt below the bar's centre line;
+ * elapsed time flush with the bar's start, remaining time ("−3:32", with a
+ * minus sign) flush with its end.
+ */
+export const PROGRESS_LABEL_SIZE = 12;
+export const PROGRESS_LABEL_WEIGHT = 600;
+export const PROGRESS_LABEL_ALPHA = 0.28;
+export const PROGRESS_LABEL_BASELINE = 25.3;
+/**
+ * Scrubbing. The recording has no scrubbing in it, so these follow Apple
+ * Music's behaviour but the numbers are estimates, not measurements:
+ * the bar thickens and brightens while held, the position follows the
+ * finger 1 : 1 from wherever it was (a tap alone doesn't seek), and the bar
+ * stretches with resistance past either end.
+ */
+export const SCRUB_THICKNESS = 12;
+export const SCRUB_TRACK_ALPHA = 0.25;
+export const SCRUB_FILL_ALPHA = 0.9;
+export const SCRUB_LABEL_ALPHA = 0.6;
+export const SCRUB_OMEGA = (2 * Math.PI) / 0.35;
+export const SCRUB_ZETA = 0.85;
+/** Past an end, the bar stretches by d × this (d = drag distance past the end, pt), at most `SCRUB_STRETCH_MAX` pt. */
+export const SCRUB_STRETCH_RESISTANCE = 0.15;
+export const SCRUB_STRETCH_MAX = 12;
+
+/* -------------------------------------------------------------- cover */
+
+/**
+ * Artwork corners: Apple's continuous ("squircle") corner, scaling with the
+ * cover. Rendered candidates were compared with the recording's corner edge
+ * (rows and columns, 1.5–10 px from the corner): the closest is CSS
+ * `border-radius: 19%` with `corner-shape: superellipse(1.5)` (RMS 0.13 px
+ * on the recording). Where `corner-shape` isn't supported, the closest
+ * circular radius is 14.3 % (RMS 0.21 px).
+ */
+export const COVER_CORNER_EXTENT = 0.19;
+export const COVER_CORNER_SUPERELLIPSE = 1.5;
+export const COVER_CORNER_RADIUS = 0.143;

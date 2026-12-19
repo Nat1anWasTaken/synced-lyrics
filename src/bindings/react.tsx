@@ -4,6 +4,9 @@ import type { LyricsInput } from '../core/types.js';
 import { AmLyricsBackgroundElement, defineAmLyricsBackground } from '../background-element.js';
 import { BACKGROUND_DEFAULTS } from '../background/renderer.js';
 import type { BackgroundImageSource, CrossOrigin } from '../background/image.js';
+import { AmIconButtonElement, defineAmIconButton } from '../icon-button.js';
+import { AmProgressElement, defineAmProgress, type ScrubDetail } from '../progress.js';
+import { AmCoverElement, defineAmCover } from '../cover.js';
 
 export interface AmLyricsProps {
   /** LRC / TTML text or the JSON model. */
@@ -165,3 +168,156 @@ export const AmLyricsBackground = forwardRef<AmLyricsBackgroundElement, AmLyrics
 
 export { AmLyricsElement, AmLyricsBackgroundElement };
 export type { LineClickDetail, BackgroundImageSource };
+
+/* ------------------------------------------------------------ controls */
+
+defineAmIconButton();
+defineAmProgress();
+defineAmCover();
+
+/** Keep a ref to the latest props so listeners added once see current handlers. */
+function useLatest<T>(v: T) {
+  const r = useRef(v);
+  r.current = v;
+  return r;
+}
+
+/** Set an attribute directly (React 17/18 and 19 differ on custom elements). */
+function useAttr(el: { current: HTMLElement | null }, name: string, value: string | boolean | number | null | undefined) {
+  useEffect(() => {
+    const node = el.current!;
+    if (value == null || value === false) node.removeAttribute(name);
+    else node.setAttribute(name, value === true ? '' : String(value));
+  }, [name, value]);
+}
+
+export interface AmIconButtonProps {
+  /** `play`, `pause`, `forward`/`next`, `backward`/`previous`, or a name given to `defineIcon`. */
+  icon: string;
+  /** Accessible name; defaults from the icon. */
+  label?: string;
+  disabled?: boolean;
+  /** Side of the button (default 61.6px, the phone's size in pt). */
+  size?: string | number;
+  className?: string;
+  style?: CSSProperties;
+  onClick?: (event: MouseEvent) => void;
+}
+
+/** React wrapper around `<am-icon-button>`. The ref is the element itself. */
+export const AmIconButton = forwardRef<AmIconButtonElement, AmIconButtonProps>(function AmIconButton(props, ref) {
+  const el = useRef<AmIconButtonElement>(null);
+  useImperativeHandle(ref, () => el.current!, []);
+  const latest = useLatest(props);
+  useEffect(() => {
+    const node = el.current!;
+    const click = (e: MouseEvent) => latest.current.onClick?.(e);
+    node.addEventListener('click', click);
+    return () => node.removeEventListener('click', click);
+  }, []);
+  useAttr(el, 'icon', props.icon);
+  useAttr(el, 'label', props.label);
+  useAttr(el, 'disabled', !!props.disabled);
+  useAttr(el, 'class', props.className);
+  const style: Record<string, string | number | undefined> = { ...(props.style as Record<string, string | number>) };
+  if (props.size != null) style['--am-icon-button-size'] = typeof props.size === 'number' ? `${props.size}px` : props.size;
+  return createElement('am-icon-button', { ref: el, style });
+});
+
+export interface AmProgressProps {
+  /** Follow an `<audio>` or `<video>` element (then the props below are ignored). */
+  media?: HTMLMediaElement | null;
+  duration?: number;
+  /** Each change moves the bar there. */
+  currentTime?: number;
+  playing?: boolean;
+  playbackRate?: number;
+  /** Seek to the tapped point on a tap (the phone only seeks by dragging). */
+  seekOnTap?: boolean;
+  disabled?: boolean;
+  label?: string;
+  /** 1 = the phone's size in pt. */
+  scale?: number;
+  className?: string;
+  style?: CSSProperties;
+  onScrubStart?: (detail: ScrubDetail) => void;
+  onScrub?: (detail: ScrubDetail) => void;
+  onScrubEnd?: (detail: ScrubDetail) => void;
+  /** Call `event.preventDefault()` to seek yourself instead of seeking `media`. */
+  onSeek?: (detail: ScrubDetail, event: CustomEvent<ScrubDetail>) => void;
+}
+
+/** React wrapper around `<am-progress>`. The ref is the element itself. */
+export const AmProgress = forwardRef<AmProgressElement, AmProgressProps>(function AmProgress(props, ref) {
+  const el = useRef<AmProgressElement>(null);
+  useImperativeHandle(ref, () => el.current!, []);
+  const latest = useLatest(props);
+  useEffect(() => {
+    const node = el.current!;
+    const on: [string, (e: Event) => void][] = [
+      ['scrubstart', (e) => latest.current.onScrubStart?.((e as CustomEvent<ScrubDetail>).detail)],
+      ['scrub', (e) => latest.current.onScrub?.((e as CustomEvent<ScrubDetail>).detail)],
+      ['scrubend', (e) => latest.current.onScrubEnd?.((e as CustomEvent<ScrubDetail>).detail)],
+      ['seek', (e) => latest.current.onSeek?.((e as CustomEvent<ScrubDetail>).detail, e as CustomEvent<ScrubDetail>)],
+    ];
+    for (const [t, f] of on) node.addEventListener(t, f);
+    return () => {
+      for (const [t, f] of on) node.removeEventListener(t, f);
+    };
+  }, []);
+  const { media, duration, currentTime, playing, playbackRate } = props;
+  useEffect(() => {
+    el.current!.media = media ?? null;
+  }, [media]);
+  useEffect(() => {
+    if (duration != null) el.current!.duration = duration;
+  }, [duration]);
+  useEffect(() => {
+    if (currentTime != null) el.current!.currentTime = currentTime;
+  }, [currentTime]);
+  useEffect(() => {
+    if (playing != null && !media) el.current!.playing = playing;
+  }, [playing, media]);
+  useEffect(() => {
+    if (playbackRate != null && !media) el.current!.playbackRate = playbackRate;
+  }, [playbackRate, media]);
+  useAttr(el, 'seek-on-tap', !!props.seekOnTap);
+  useAttr(el, 'disabled', !!props.disabled);
+  useAttr(el, 'label', props.label);
+  useAttr(el, 'class', props.className);
+  const style: Record<string, string | number | undefined> = { ...(props.style as Record<string, string | number>) };
+  if (props.scale != null) style['--am-progress-scale'] = props.scale;
+  return createElement('am-progress', { ref: el, style });
+});
+
+export interface AmCoverProps {
+  src?: string;
+  srcSet?: string;
+  sizes?: string;
+  alt?: string;
+  loading?: 'lazy' | 'eager';
+  crossOrigin?: '' | 'anonymous' | 'use-credentials';
+  /** Side of the cover; or set `width` through `style`. */
+  size?: string | number;
+  className?: string;
+  style?: CSSProperties;
+}
+
+/** React wrapper around `<am-cover>`. The ref is the element itself. */
+export const AmCover = forwardRef<AmCoverElement, AmCoverProps>(function AmCover(props, ref) {
+  const el = useRef<AmCoverElement>(null);
+  useImperativeHandle(ref, () => el.current!, []);
+  useAttr(el, 'src', props.src);
+  useAttr(el, 'srcset', props.srcSet);
+  useAttr(el, 'sizes', props.sizes);
+  useAttr(el, 'alt', props.alt);
+  useAttr(el, 'loading', props.loading);
+  useAttr(el, 'crossorigin', props.crossOrigin);
+  useAttr(el, 'class', props.className);
+  const style: Record<string, string | number | undefined> = { ...(props.style as Record<string, string | number>) };
+  if (props.size != null) style['--am-cover-size'] = typeof props.size === 'number' ? `${props.size}px` : props.size;
+  return createElement('am-cover', { ref: el, style });
+});
+
+export { AmIconButtonElement, AmProgressElement, AmCoverElement };
+export type { ScrubDetail };
