@@ -192,9 +192,9 @@ export class SpringValue {
     return this.seg.eval(now)[0];
   }
 
-  idle(now: number): boolean {
+  idle(now: number, eps?: number): boolean {
     this.flush(now);
-    return !this.pending && this.seg.settled(now);
+    return !this.pending && this.seg.settled(now, eps);
   }
 
   /** When the trajectory next changes course (a delayed retarget), or −∞. */
