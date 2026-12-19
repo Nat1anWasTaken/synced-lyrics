@@ -65,15 +65,30 @@ export const REFERENCE_WIDTH = 402;
 export const REFERENCE_HEIGHT = 874 - 163;
 /** Apple's lyric font size on the phone (pt). */
 export const REFERENCE_FONT_SIZE = 34;
-
+/**
+ * The height that holds one phone's worth of lyric type when the view is
+ * bound by its height rather than its width (desktop and tablet panes).
+ *
+ * The phone's view is always bound by its width, so this never changes it.
+ * Taller-than-wide views fall back on the phone's proportions only below
+ * 632 / 402 = 1.57 : 1 (the phone is 1.77 : 1). Fitted to Apple Music's
+ * full-screen lyrics at 1920 × 1080, whose 1061 × 1080 pane sets the lyrics
+ * at about 58 px (`REFERENCE_HEIGHT` would give 51.6 px there).
+ */
+export const FIT_HEIGHT = 632;
 /**
  * Styles for the renderer. Everything is prefixed `aml-` so it also works without shadow DOM.
  *
  * Sizing: every length is in em of the lyric font size, and by default the
- * font size follows the view. It is 34 px × min(width / 402, height / 711), so the
- * whole layout is the phone's, scaled to fit: exactly the phone at 402 × 711,
- * and twice the phone at 804 × 1422. It is clamped to 16–128 px. Set
- * `--am-lyrics-font-size` to pin it.
+ * font size follows the view. It is 34 px × min(width / 402, height / 632):
+ * exactly the phone at 402 × 711 (and any phone-shaped view scales with its
+ * width), and about 58 px in a 1061 × 1080 desktop pane. It is clamped to
+ * 16–128 px. Set `--am-lyrics-font-size` to pin it.
+ *
+ * The active line sits 2.2 em below the top, as on the phone. Where it goes
+ * depends on the layout around the lyrics, not on the view's shape, so wide
+ * layouts set it themselves: `--am-lyrics-anchor: 29%` is Apple Music's
+ * full-screen layout (`ANCHOR_WIDE` in constants).
  */
 export const STYLES = /* css */ `
 .aml-root { container-type: size; }
@@ -115,7 +130,7 @@ export const STYLES = /* css */ `
   .aml-viewport {
     --aml-fluid-size: clamp(
       var(--am-lyrics-min-font-size, 16px),
-      min(calc(100cqw * ${REFERENCE_FONT_SIZE} / ${REFERENCE_WIDTH}), calc(100cqh * ${REFERENCE_FONT_SIZE} / ${REFERENCE_HEIGHT})),
+      min(calc(100cqw * ${REFERENCE_FONT_SIZE} / ${REFERENCE_WIDTH}), calc(100cqh * ${REFERENCE_FONT_SIZE} / ${FIT_HEIGHT})),
       var(--am-lyrics-max-font-size, 128px)
     );
   }

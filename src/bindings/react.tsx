@@ -30,7 +30,7 @@ export interface AmLyricsProps {
   fontFamily?: string;
   /**
    * Lyric font size; every measurement scales with it. By default it follows the component's
-   * box (34px × min(width / 402, height / 711), 16–128px); set it to pin the size.
+   * box (34px × min(width / 402, height / 632), 16–128px); set it to pin the size.
    */
   fontSize?: string | number;
   className?: string;

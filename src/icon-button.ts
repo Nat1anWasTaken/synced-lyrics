@@ -16,6 +16,7 @@ import {
   GLYPH_ZETA,
 } from './core/constants.js';
 import { applyIcon, ICON_VIEWBOX, ICONS } from './core/icons.js';
+import { pt, registerUnit } from './core/unit.js';
 import { BaseElement, Channel, eventTime, now, prefersReducedMotion } from './core/motion.js';
 import { easeInOutSine, SpringSegment } from './core/spring.js';
 
@@ -25,9 +26,9 @@ const STYLE = /* css */ `
 :host {
   display: inline-block;
   position: relative;
-  --g: var(--am-icon-button-glyph-size, var(--am-icon-button-size, ${BUTTON_SIZE}px));
-  width: var(--am-icon-button-size, ${BUTTON_SIZE}px);
-  height: var(--am-icon-button-size, ${BUTTON_SIZE}px);
+  --g: var(--am-icon-button-glyph-size, var(--am-icon-button-size, ${pt(BUTTON_SIZE)}));
+  width: var(--am-icon-button-size, ${pt(BUTTON_SIZE)});
+  height: var(--am-icon-button-size, ${pt(BUTTON_SIZE)});
   vertical-align: middle;
   color: var(--am-icon-button-color, #fff);
   mix-blend-mode: var(--am-icon-button-blend-mode, plus-lighter);
@@ -335,6 +336,7 @@ declare global {
 
 /** Register `<am-icon-button>` (idempotent). */
 export function defineAmIconButton(tag = 'am-icon-button'): typeof AmIconButtonElement {
+  registerUnit();
   if (typeof customElements !== 'undefined' && !customElements.get(tag)) customElements.define(tag, AmIconButtonElement);
   return AmIconButtonElement;
 }

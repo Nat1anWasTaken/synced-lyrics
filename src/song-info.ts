@@ -1,4 +1,5 @@
 import { SONG_ARTIST_ALPHA, SONG_ARTIST_WEIGHT, SONG_INFO, SONG_TITLE_WEIGHT } from './core/constants.js';
+import { registerUnit, UNIT } from './core/unit.js';
 import { BaseElement } from './core/motion.js';
 import { DEFAULT_FONT_FAMILY } from './core/styles.js';
 
@@ -16,7 +17,7 @@ const variant = (name: keyof typeof SONG_INFO) => {
 
 const STYLE = /* css */ `
 :host {
-  --u: calc(1px * var(--am-song-info-scale, 1));
+  --u: calc(${UNIT} * var(--am-song-info-scale, 1));
   ${variant('compact')}
   /* A column of flex items, so the lines' negative margins don't collapse into each other. */
   display: flex;
@@ -162,6 +163,7 @@ declare global {
 
 /** Register `<am-song-info>` (idempotent). */
 export function defineAmSongInfo(tag = 'am-song-info'): typeof AmSongInfoElement {
+  registerUnit();
   if (typeof customElements !== 'undefined' && !customElements.get(tag)) customElements.define(tag, AmSongInfoElement);
   return AmSongInfoElement;
 }
