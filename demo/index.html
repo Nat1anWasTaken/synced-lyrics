@@ -7,9 +7,11 @@
 <link rel="icon" href="data:," />
 <style>
   html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Noto Sans", sans-serif; }
-  body { display: grid; place-items: center; gap: 16px; padding: 24px; box-sizing: border-box; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; box-sizing: border-box; min-height: 100%; height: auto; }
+  /* The lyrics view is the iPhone's (402 × 711), so the text is exactly 34 px. Drag the corner to resize: everything scales. */
   .phone {
-    position: relative; width: 402px; height: 760px; border-radius: 44px; overflow: hidden;
+    position: relative; width: 402px; height: 781px; border-radius: 44px; overflow: hidden;
+    resize: both; min-width: 200px; min-height: 220px; max-width: calc(100vw - 48px);
     background: radial-gradient(120% 80% at 20% 10%, #6b4a1f 0%, #3a2610 45%, #1d140a 100%);
     box-shadow: 0 30px 80px rgba(0,0,0,.5);
   }
@@ -20,8 +22,9 @@
     filter: blur(40px); animation: drift 18s ease-in-out infinite alternate;
   }
   @keyframes drift { to { transform: translate(6%, -5%) rotate(8deg); } }
-  am-lyrics { position: absolute; inset: 70px 0 0 0; height: auto; }
+  am-lyrics { position: absolute; inset: 70px 0 0 0; height: auto; min-height: 0; }
   .controls { display: flex; gap: 12px; align-items: center; width: 402px; }
+  .hint { color: #888; width: 402px; text-align: center; }
   .controls input[type=range] { flex: 1; }
   button { background: #2a2a2a; color: #eee; border: 1px solid #444; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
   code { color: #aaa; }
@@ -36,6 +39,7 @@
     <input id="scrub" type="range" min="0" max="56" step="0.01" value="0" />
     <code id="time">0:00.0</code>
   </div>
+  <div class="hint">Drag the bottom-right corner to resize. Size: <code id="size"></code></div>
   <script type="module">
     import '../dist/index.js';
     import { SAMPLE } from './sample.js';
@@ -51,6 +55,11 @@
     };
     scrub.oninput = () => (el.currentTime = +scrub.value);
     el.addEventListener('lineclick', (e) => console.log('lineclick', e.detail));
+    const size = document.getElementById('size');
+    new ResizeObserver(([e]) => {
+      const { width, height } = e.contentRect;
+      size.textContent = `${Math.round(width)} × ${Math.round(height)}, font ${getComputedStyle(el.renderer.element.querySelector('.aml-viewport')).fontSize}`;
+    }).observe(el);
     const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
     (function tick() {
       const t = el.currentTime;

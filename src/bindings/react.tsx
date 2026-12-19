@@ -19,7 +19,10 @@ export interface AmLyricsProps {
   seekOnClick?: boolean;
   /** Font stack, e.g. `'"Inter", sans-serif'`. Defaults to SF Pro / PingFang, then Noto Sans. */
   fontFamily?: string;
-  /** Lyric font size; every measurement scales with it. Default 34px. */
+  /**
+   * Lyric font size; every measurement scales with it. By default it follows the component's
+   * box (34px × min(width / 402, height / 711), 16–128px); set it to pin the size.
+   */
   fontSize?: string | number;
   className?: string;
   style?: CSSProperties;

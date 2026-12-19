@@ -28,6 +28,8 @@ import 'synced-lyrics/element'; // registers <am-lyrics>
 <am-lyrics src="/song.ttml" autoplay style="height: 600px"></am-lyrics>
 ```
 
+The element fills whatever box you give it (it's 200 px tall if nothing sets its height) and adapts to that box's size; see [Sizing](#sizing).
+
 ```js
 const el = document.querySelector('am-lyrics');
 el.lyrics = lrcOrTtmlTextOrJson;   // any supported format; see below
@@ -146,17 +148,35 @@ The default stack is SF Pro, then PingFang, Apple SD Gothic Neo and Hiragino on 
 
 To use another font, set `--am-lyrics-font-family` (or the `fontFamily` prop / `font-family` attribute). SF Pro can't be bundled as a web font, so the result is pixel-identical to the iPhone only where the system provides SF Pro: macOS, iOS and iPadOS.
 
+## Sizing
+
+The component works at any size and keeps adapting while its box is resized. Every length (padding, row pitch, line gap, anchor, fades, dots, blur, lift, fill ramp) is in `em` of the lyric font size. By default the font size follows the component's own box, through container query units:
+
+$$\text{font size} = \operatorname{clamp}\left(16\,\text{px},\ 34\,\text{px} \times \min\left(\frac{\text{width}}{402},\ \frac{\text{height}}{711}\right),\ 128\,\text{px}\right)$$
+
+402 × 711 is the iPhone's lyrics view that every constant was measured in (402 pt wide, from under the 163 pt header to the bottom of the 874 pt screen). So:
+
+- at 402 × 711 the component is the phone, at exactly 34 px;
+- at other sizes with the same aspect ratio, it is the phone scaled uniformly (804 × 1422 is the phone at 2×);
+- a box wider than the phone's aspect ratio is limited by its height, so it shows as many lines as the phone; a taller box is limited by its width, so lines wrap as on the phone.
+
+The anchor (where the active line sits) and the edge fades are capped at 25 %, 15 % and 30 % of the height, so short boxes such as a 200 px player bar keep a clear band for the active line. At the phone's proportions they're 10.5 %, 8.9 % and 22.5 %, so the caps don't apply there.
+
+To pin the size, set `--am-lyrics-font-size` (or the `fontSize` prop): `34px` gives the phone's measurements in any box. The component re-measures on its own whenever its size, font size or anchor changes. Browsers without container query units (before Chrome 105, Safari 16 and Firefox 110) use 34 px.
+
 ## Styling
 
 | CSS custom property | Default | |
 | --- | --- | --- |
 | `--am-lyrics-font-family` | see above | |
-| `--am-lyrics-font-size` | `34px` | Everything scales with this (Apple's lyric size is 34 pt) |
+| `--am-lyrics-font-size` | follows the box (see [Sizing](#sizing)) | Set it to pin the size; everything scales with it (Apple's lyric size is 34 pt) |
+| `--am-lyrics-min-font-size` / `--am-lyrics-max-font-size` | `16px` / `128px` | Bounds of the size that follows the box |
+| `--am-lyrics-max-line-width` | none | Wrap lines narrower than 85 % of the column, e.g. `14em` on wide screens |
 | `--am-lyrics-font-weight` | `640` | Matches SF Pro's stems in the recording |
 | `--am-lyrics-color` | `#fff` | |
 | `--am-lyrics-blend-mode` | `plus-lighter` | Lyrics add light to what's behind them, as on iOS. Use `normal` on light backgrounds |
-| `--am-lyrics-anchor` | `2.2em` | Distance from the top to the active line |
-| `--am-lyrics-fade-top` / `--am-lyrics-fade-bottom` | `1.87em` / `4.7em` | Edge fades |
+| `--am-lyrics-anchor` | `min(2.2em, 25%)` | Distance from the top to the active line |
+| `--am-lyrics-fade-top` / `--am-lyrics-fade-bottom` | `min(1.87em, 15%)` / `min(4.7em, 30%)` | Edge fades |
 | `--am-lyrics-padding-inline` | `0.95em` | |
 | `--am-lyrics-letter-spacing` | `0.0074em` | |
 | `--am-lyrics-hangul-baseline-shift` | `-0.018em` | |
@@ -176,7 +196,7 @@ All values are measured from the recordings unless marked otherwise.
 - **Interlude dots.** Shown for gaps of 4 s or more (the threshold is an assumption; the recordings only show the intro). The three dots breathe between 10.9 and 14.5 pt on a 4.3 s cycle and fill one after another. They swell, shrink to 65 % and fade before handing over to the next line 0.42 s before it starts. Position and size match within 1 device px, brightness within 0.05.
 - **Interaction.** Pressing a line shows a rounded highlight; releasing seeks to that line. Scrolling by wheel or touch clears all blur, and auto-follow resumes after 3 s idle (the idle time is an estimate).
 
-Background vocals are implemented but don't appear in the recordings, so their size and timing are not measured. Apple's emphasis effect for long held words also doesn't appear, so it isn't implemented.
+Background vocals are implemented and fill as they're sung, but don't appear in the recordings, so their size and timing are not measured. Apple's emphasis effect for long held words also doesn't appear, so it isn't implemented.
 
 ### How it was checked
 
@@ -189,24 +209,28 @@ A test page renders the component at 402×874 CSS px with device scale 3, the ph
 
 ## Performance
 
-The work is arranged so the main thread sleeps while lyrics play:
+Every animation the component shows is drawn by the GPU compositor, so it runs at the display's refresh rate (120 Hz, 144 Hz and up) however busy the page's main thread is. The main thread only wakes when a line changes.
 
-- Nothing ever triggers layout or paint per frame. Lines move with `transform`, dim with `opacity` and blur with `filter`; the GPU compositor applies all three.
-- The word sweep is a mask that moves right while the text inside moves left by the same amount. Only transforms change, so nothing is repainted.
-- While a line is sung, its fills and lifts run as Web Animations on the compositor, as do the interlude dots. Every animation of a line spans the same interval, because animations that start or end one by one make Chrome wake the main thread.
-- Between line changes the renderer schedules a single timer for the next hand-over instead of running `requestAnimationFrame`. Springs run on the main thread only for the ~0.7 s of a transition.
-- Paused, nothing runs. Off-screen lines are `display: none`.
+- **Line motion.** Each line's spring, scale, opacity and blur are worked out in closed form (`src/core/spring.ts`). At a line change, each one is sampled from now until it settles and turned into a Web Animation on the line's `translate`, `scale`, `opacity` and `filter`. The samples are reduced to the fewest points whose straight-line interpolation stays within 0.01 px (scale 2 × 10⁻⁵, opacity 1/2048) of the curve, and they travel as a CSS `linear()` easing function rather than as keyframes, which makes the animations several times cheaper to create. Browsers without `linear()` get the same points as keyframes.
+- **Word fill, lift and dots.** The word sweep is a mask that moves right while the text inside moves left by the same amount, so only transforms change and nothing repaints. While a line is sung, its fills, lifts and the interlude dots are compositor animations timed to media time, pinned to the document timeline at the instant the clock was read. While paused they become plain styles, written exactly as the per-frame path writes them.
+- **Spreading the work.** Lines further down start moving 50 ms after the line above. Each line's spring is handed to the compositor just before it starts, and a line's fill just before it's sung, so a line change is split over several short tasks instead of one long one.
+- **Resizing.** Line heights and syllable positions are measured lazily: after a resize or font-size change, only the lines within about a screen of the view are laid out. The rest keep their old size scaled to the new font until they come near. Measuring happens in the resize observer callback, before paint, so the lyrics keep up with their box in the same frame.
+- Paused and between line changes, nothing runs. Off-screen lines are `display: none`.
 
-Measured in headless Chrome (Performance.getMetrics):
+Compositor output was checked against the closed-form model every frame while playing, reading the animated values at the document timeline's time: line positions agree within 0.015 px, scale within 2 × 10⁻⁵, opacity within 0.0005, the fill edge within 0.002 px, the lift within 0.003 px, and the dots within 0.005 px. Paused frames are pixel-identical to the per-frame path (screenshots at 3× compared byte for byte).
 
-| State | Style recalcs | Layouts | Paints | Main-thread busy |
-| --- | --- | --- | --- | --- |
-| Singing a line | under 1/s | 0 | 0 | about 0.4 % |
-| Interlude dots | 0/s | 0 | 0 | about 0 % |
-| Paused | 0 | 0 | 0 | 0 % |
-| Line transition (~0.7 s) | 60/s | a few | a few | about 7 % during the transition |
+Measured in headless Chrome (software rendering, a slow cloud CPU), against the previous release:
 
-Pass `{ compositor: false }` to the renderer to drive everything from `requestAnimationFrame` instead.
+| | Before | Now |
+| --- | --- | --- |
+| Main-thread frames while lines move (per line change) | ~1.5 s of `requestAnimationFrame` | none |
+| Longest task at a line change (after the first) | 14–16 ms | 6–7 ms |
+| Line changes over the 8.3 ms (120 Hz) budget, 10 s of playback | 3 | 1 (the first, while the JIT warms up) |
+| Resizing a 112-line song, main thread per frame | 24.7 ms | 12 ms (with the font size changing too) |
+
+Chrome doesn't run `filter: blur()` animations on the compositor, so the 0.12 s blur change at a line change still ticks on the main thread, driven by the browser with no script running.
+
+Pass `{ compositor: false }` to the renderer to drive everything from `requestAnimationFrame` instead. Line motion also runs per frame while the reader scrolls by hand, and with a custom `now` clock.
 
 ## Accessibility
 
@@ -218,6 +242,7 @@ The animated lines are `aria-hidden`. A visually hidden ordered list carries the
 src/core/constants.ts   every measured value, with how it was measured
 src/core/renderer.ts    engine: layout, springs, state transitions, fills, dots, input
 src/core/spring.ts      closed-form damped spring and tweens
+src/core/sample.ts      turns closed-form curves into compositor animations
 src/core/parse.ts       LRC / enhanced LRC / TTML / JSON
 src/core/styles.ts      CSS (prefixed aml-, works with or without shadow DOM)
 src/element.ts          <am-lyrics>
