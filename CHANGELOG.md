@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.2.1](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v2.2.0...v2.2.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* sink a pressed lyric line under the highlight ([d1cb232](https://github.com/Nat1anWasTaken/synced-lyrics/commit/d1cb2320f3669bfb42f2628f3b6606aca6598022))
+* sink a pressed lyric line under the highlight ([592b54e](https://github.com/Nat1anWasTaken/synced-lyrics/commit/592b54e14e48c11ba44ea2b0eaada2f7b5141e28))
+
 ## [2.2.0](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v2.1.1...v2.2.0) (2026-12-19)
 
 

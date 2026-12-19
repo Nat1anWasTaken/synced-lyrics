@@ -1,6 +1,6 @@
 {
   "name": "synced-lyrics",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Apple Music style time-synced lyrics (word fill, spring scrolling, blur, interlude dots), flowing album-art background, transport buttons, progress bar, artwork and song info as framework-agnostic web components, with React and Svelte bindings.",
   "keywords": [
     "lyrics",
