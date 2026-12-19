@@ -1561,7 +1561,7 @@ export class LyricsRenderer extends EventTarget {
           const y = it.y.trajectory(now);
           const tr = sampleTrack(now, end, step, (x, o, k) => (o[k] = y(x)), Y_TOL);
           tr.values[tr.values.length - 1] = target;
-          return animateCurve(el, 'translate', (v) => `0 ${v}px`, 3, tr, 1, 0, now, end);
+          return animateCurve(el, 'translate', (v) => `0 ${v}px`, 3, tr, 1, 0, now, end, 'backwards');
         };
       } else {
         const tw = c === 's' ? it.scale : c === 'o' ? it.opacity : it.blur;
@@ -1570,10 +1570,10 @@ export class LyricsRenderer extends EventTarget {
         target = tw.target * k;
         curve = () => {
           const tr = sampleTrack(now, end, step, (x, o, j) => (o[j] = tw.value(x) * k), c === 's' ? SCALE_TOL : c === 'o' ? OPACITY_TOL : BLUR_TOL);
-          if (c === 's') return animateCurve(el, 'scale', (v) => `${v}`, 5, tr, 1, 0, now, end);
-          if (c === 'o') return animateCurve(el, 'opacity', (v) => `${v}`, 4, tr, 1, 0, now, end);
+          if (c === 's') return animateCurve(el, 'scale', (v) => `${v}`, 5, tr, 1, 0, now, end, 'backwards');
+          if (c === 'o') return animateCurve(el, 'opacity', (v) => `${v}`, 4, tr, 1, 0, now, end, 'backwards');
           // Blur is linear in time, so this is two keyframes. (Chrome runs filter animations on the main thread.)
-          return animateCurve(el, 'filter', (v) => `blur(${v}px)`, 3, tr, 1, 0, now, end);
+          return animateCurve(el, 'filter', (v) => `blur(${v}px)`, 3, tr, 1, 0, now, end, 'backwards');
         };
       }
       cur.a?.cancel();
@@ -1582,6 +1582,10 @@ export class LyricsRenderer extends EventTarget {
       this.writeChan(it, c, target);
       if (end > now + 1e-3) {
         const a = curve();
+        // The frame is drawn at the document timeline's time, which is earlier than `now`, so
+        // the animation hasn't started yet in that frame. Its backwards fill holds the value at
+        // `now` there; without it the inline target shows through and the line jumps to where
+        // it comes to rest for one frame.
         a.startTime = now * 1000;
         cur.a = a;
         cur.end = end;
