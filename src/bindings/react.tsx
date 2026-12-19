@@ -7,6 +7,7 @@ import type { BackgroundImageSource, CrossOrigin } from '../background/image.js'
 import { AmIconButtonElement, defineAmIconButton } from '../icon-button.js';
 import { AmProgressElement, defineAmProgress, type ScrubDetail } from '../progress.js';
 import { AmCoverElement, defineAmCover } from '../cover.js';
+import { AmSongInfoElement, defineAmSongInfo } from '../song-info.js';
 
 export interface AmLyricsProps {
   /** LRC / TTML text or the JSON model. */
@@ -174,6 +175,7 @@ export type { LineClickDetail, BackgroundImageSource };
 defineAmIconButton();
 defineAmProgress();
 defineAmCover();
+defineAmSongInfo();
 
 /** Keep a ref to the latest props so listeners added once see current handlers. */
 function useLatest<T>(v: T) {
@@ -319,5 +321,29 @@ export const AmCover = forwardRef<AmCoverElement, AmCoverProps>(function AmCover
   return createElement('am-cover', { ref: el, style });
 });
 
-export { AmIconButtonElement, AmProgressElement, AmCoverElement };
+export interface AmSongInfoProps {
+  song?: string;
+  artist?: string;
+  /** `compact` (default): the header over the lyrics. `large`: under the full-size artwork. */
+  variant?: 'compact' | 'large';
+  /** 1 = the phone's size in pt. */
+  scale?: number;
+  className?: string;
+  style?: CSSProperties;
+}
+
+/** React wrapper around `<am-song-info>`. The ref is the element itself. */
+export const AmSongInfo = forwardRef<AmSongInfoElement, AmSongInfoProps>(function AmSongInfo(props, ref) {
+  const el = useRef<AmSongInfoElement>(null);
+  useImperativeHandle(ref, () => el.current!, []);
+  useAttr(el, 'song', props.song);
+  useAttr(el, 'artist', props.artist);
+  useAttr(el, 'variant', props.variant);
+  useAttr(el, 'class', props.className);
+  const style: Record<string, string | number | undefined> = { ...(props.style as Record<string, string | number>) };
+  if (props.scale != null) style['--am-song-info-scale'] = props.scale;
+  return createElement('am-song-info', { ref: el, style });
+});
+
+export { AmIconButtonElement, AmProgressElement, AmCoverElement, AmSongInfoElement };
 export type { ScrubDetail };

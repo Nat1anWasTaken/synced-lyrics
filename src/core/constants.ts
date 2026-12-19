@@ -306,3 +306,33 @@ export const SCRUB_STRETCH_MAX = 12;
 export const COVER_CORNER_EXTENT = 0.19;
 export const COVER_CORNER_SUPERELLIPSE = 1.5;
 export const COVER_CORNER_RADIUS = 0.143;
+
+/* --------------------------------------------------------- song info */
+
+/**
+ * Song name and artist, measured in the same recording in its two layouts.
+ *
+ * Compact (beside the 71.4 pt artwork over the lyrics): the title is SF Pro
+ * 17 pt semibold (x-height 9.08 pt, ascenders 12.6 pt) and the artist 15 pt
+ * regular, with baselines 18.5 pt apart.
+ * Large (under the full-size artwork): both 20 pt, title semibold and
+ * artist regular, with baselines 24.0 pt apart.
+ *
+ * The title is opaque white. The artist is white added with `plus-lighter`
+ * at 0.43, the level of the progress bar's elapsed part: its glyph cores
+ * rise by the same amount in every channel (74 frames), and rendering at
+ * 0.43 reproduces their brightness.
+ * Text that doesn't fit is cut at the column's end, with no ellipsis, and
+ * fades out linearly over the last 12.3 pt (compact) or 22.6 pt (large) of
+ * the column. In both layouts the column ends 285.5 pt from the left edge of the
+ * screen, before the favourite button; the text starts 116.6 pt in (compact,
+ * 13.2 pt after the artwork) or 32.8 pt in (large). The text didn't scroll in 20 s of
+ * recording, so there is no marquee.
+ */
+export const SONG_INFO = {
+  compact: { titleSize: 17, artistSize: 15, baselineGap: 18.5, fade: 12.3 },
+  large: { titleSize: 20, artistSize: 20, baselineGap: 24, fade: 22.6 },
+} as const;
+export const SONG_TITLE_WEIGHT = 600;
+export const SONG_ARTIST_WEIGHT = 400;
+export const SONG_ARTIST_ALPHA = 0.43;

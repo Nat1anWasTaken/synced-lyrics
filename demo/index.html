@@ -19,11 +19,10 @@
   /* The flowing background is made from the cover image; everything on the screen sits on top of it and blends into it. */
   am-lyrics-background { position: absolute; inset: 0; }
   .screen { display: flex; flex-direction: column; height: 100%; }
-  /* Header: 71.4 pt artwork, 32 pt from the left, 95 pt from the top. */
-  header { display: flex; align-items: center; gap: 12px; padding: 95px 32px 0; }
+  /* Header: 71.4 pt artwork, 32 pt from the left, 95 pt from the top; the song name 13.2 pt to its right, its capitals 21 pt below the artwork's top. */
+  header { display: flex; align-items: flex-start; gap: 13.2px; padding: 95px 32px 0; }
   header am-cover { --am-cover-size: 71.4px; flex: none; }
-  header b, header span { display: block; color: #fff; font-size: 15px; }
-  header span { opacity: .55; font-weight: 500; }
+  header am-song-info { flex: 0 1 168.9px; margin-top: 21px; }
   am-lyrics { position: relative; flex: 1; height: auto; min-height: 0; }
   /* Controls: the progress bar is inset 31.7 pt each side; the transport buttons sit 107.9 pt apart. */
   .controls { flex: none; padding: 0 31.7px 104px; }
@@ -41,7 +40,7 @@
       <div class="screen">
         <header>
           <am-cover id="art" alt="Cover"></am-cover>
-          <div><b>Sample Song</b><span>synced-lyrics</span></div>
+          <am-song-info song="Paper Lanterns" artist="synced-lyrics sample · original lyrics written for this project"></am-song-info>
         </header>
         <am-lyrics id="lyrics"></am-lyrics>
         <div class="controls">

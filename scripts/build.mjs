@@ -41,6 +41,7 @@ const builds = [
       'icon-button': 'src/icon-button.ts',
       progress: 'src/progress.ts',
       cover: 'src/cover.ts',
+      'song-info': 'src/song-info.ts',
       background: 'src/background-element.ts',
       react: 'src/bindings/react.tsx',
       svelte: 'src/bindings/svelte.ts',

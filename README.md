@@ -1,6 +1,6 @@
 # synced-lyrics
 
-Apple Music style time-synced lyrics as a framework-agnostic web component (`<am-lyrics>`), and the flowing album-art background that goes behind them (`<am-lyrics-background>`), with React and Svelte bindings. Alongside them, the Now Playing screen's transport buttons (`<am-icon-button>`), progress bar (`<am-progress>`) and artwork (`<am-cover>`).
+Apple Music style time-synced lyrics as a framework-agnostic web component (`<am-lyrics>`), and the flowing album-art background that goes behind them (`<am-lyrics-background>`), with React and Svelte bindings. Alongside them, the Now Playing screen's transport buttons (`<am-icon-button>`), progress bar (`<am-progress>`), artwork (`<am-cover>`) and song name (`<am-song-info>`).
 
 Not affiliated with or endorsed by Apple. "Apple Music" describes the visual style this component recreates.
 
@@ -105,16 +105,18 @@ For your own render loop, pass `{ autoFrame: false }` and call `r.renderFrame(no
 
 ## Now Playing controls
 
-Three more elements recreate the controls under the lyrics on the phone's Now Playing screen. They're registered by `import 'synced-lyrics'`, or one at a time:
+More elements recreate the rest of the phone's Now Playing screen. They're registered by `import 'synced-lyrics'`, or one at a time:
 
 ```js
 import 'synced-lyrics/icon-button'; // <am-icon-button>
 import 'synced-lyrics/progress';    // <am-progress>
 import 'synced-lyrics/cover';       // <am-cover>
+import 'synced-lyrics/song-info';   // <am-song-info>
 ```
 
 ```html
 <am-cover src="/art.jpg" alt="Album name" style="--am-cover-size: 72px"></am-cover>
+<am-song-info song="Song name" artist="Artist" style="width: 169px"></am-song-info>
 <am-progress id="bar" style="width: 338px"></am-progress>
 <am-icon-button icon="backward"></am-icon-button>
 <am-icon-button id="toggle" icon="pause"></am-icon-button>
@@ -130,7 +132,7 @@ toggle.addEventListener('click', () => {
 });
 ```
 
-Like the lyrics, all three are transparent and white, added with `plus-lighter`, so they light up whatever is behind them. Their default sizes are the phone's sizes in pt, taken as CSS px.
+Like the lyrics, they're all transparent and white, added with `plus-lighter`, so they light up whatever is behind them. Their default sizes are the phone's sizes in pt, taken as CSS px.
 
 ### `<am-icon-button>`
 
@@ -180,12 +182,30 @@ Parts: `bar`, `track`, `fill`, `labels`.
 
 Album artwork with Apple's continuous ("squircle") corners at any size. Attributes `src`, `srcset`, `sizes`, `alt`, `loading` (default `lazy`), `crossorigin` and `referrerpolicy` pass through to the image. Size it with `--am-cover-size` (default 72 px) or `width`. `--am-cover-placeholder` is shown until the image loads, and the image is `::part(image)`.
 
+### `<am-song-info>`
+
+The song name and artist. `variant="compact"` (the default) is the header beside the small artwork over the lyrics: the title is 17 pt semibold and the artist 15 pt, with baselines 18.5 pt apart. `variant="large"` is the layout under the full-size artwork: both lines are 20 pt, with baselines 24 pt apart. The title is white and the artist is white added at 0.43. A line that doesn't fit fades out over the end of the column instead of ending in "…", as on the phone.
+
+The element is as wide as you make it; the fade ends at its right edge. On the phone that's 168.9 pt after a 71.4 pt cover with a 13.2 pt gap. Vertically it runs from the top of the title's capitals to the artist's baseline, so place it by its capitals (21 pt below the cover's top in the compact header). Set the text with the `song` and `artist` attributes or properties.
+
+| Custom property | Default |
+| --- | --- |
+| `--am-song-info-scale` | `1` (1 = the phone's size) |
+| `--am-song-info-color` | `#fff` |
+| `--am-song-info-blend-mode` | `plus-lighter` |
+| `--am-song-info-font-family` | SF Pro, then Noto Sans |
+| `--am-song-info-title-weight` / `--am-song-info-artist-weight` | `600` / `400` |
+| `--am-song-info-artist-opacity` | `0.43` |
+
+Parts: `title`, `artist`. The title is exposed to assistive tech as a heading.
+
 ### React
 
 ```tsx
-import { AmCover, AmIconButton, AmProgress } from 'synced-lyrics/react';
+import { AmCover, AmIconButton, AmProgress, AmSongInfo } from 'synced-lyrics/react';
 
 <AmCover src={art} alt={album} size={72} />
+<AmSongInfo song={title} artist={artist} style={{ width: 169 }} />
 <AmProgress media={audioRef.current} style={{ width: 338 }} onSeek={(d) => console.log(d.time)} />
 <AmIconButton icon={playing ? 'pause' : 'play'} onClick={toggle} />
 ```
@@ -391,6 +411,7 @@ Measured from a recording of the Now Playing screen (588 × 1280 px, so 1 pt = 1
 - **Press.** The highlight is the lyric highlight: white at +0.066, added so that every channel rises by the same amount. It's drawn as a circle that narrows from 61.6 to 55.2 pt (ease-in-out, 0.1425 s) and stays up at least 0.1 s. On release it widens back while fading out linearly over 0.34 s. The glyph sinks toward 75 % on a spring (ω 12.25, ζ 0.6).
 - **Glyph swap.** The old glyph shrinks to 20 % and fades out over 0.08 s. The new one springs in from 20 % on the same spring, fading in over 0.18 s. It overshoots by 6–9 % and settles in about 0.5 s.
 - **Progress bar.** A 6.93 pt capsule, inset 32 pt from the screen edges. The track is +0.162 white and the elapsed part +0.43, both added. The times are 12 pt semibold with tabular figures at +0.28, baseline 25.3 pt below the bar's centre line.
+- **Song name.** Compact: SF Pro 17 pt semibold over 15 pt regular, baselines 18.5 pt apart. Large: 20 pt semibold over 20 pt regular, baselines 24 pt apart. The title is white and the artist is +0.43 white, added. Text that doesn't fit fades out linearly over the last 12.3 pt (compact) or 22.6 pt (large) of the column, which ends 285.5 pt from the left edge of the screen. It never scrolled in the recording, so there's no marquee.
 - **Artwork corners.** Rendered corner shapes were compared with the recording's edge: CSS `border-radius: 19%` with `corner-shape: superellipse(1.5)` comes closest (RMS 0.13 px). Browsers without `corner-shape` get a 14.3 % circular radius (RMS 0.21 px).
 
 The recording contains no scrubbing, so the scrub state's thickness (12 pt), brightness, spring and stretch follow Apple Music's behaviour, but their numbers are estimates, marked as such in `constants.ts`. The press highlight on forward/backward is assumed to match play/pause.
@@ -407,6 +428,7 @@ A test page renders the component at 402×874 CSS px with device scale 3, the ph
 The controls were checked the same way. The test page puts them where they are on the phone, renders at device scale 3, and downsamples to the recording's 588 × 1280 px. It replays a press-and-hold and a quick tap at the recorded times, freezing the compositor animations at each recorded frame's timestamp. The same measuring code then runs on both:
 
 - Glyph edges, tips and rounded corners agree within 0.2 px of the recording (0.15 pt), and the progress bar's thickness within 0.03 pt.
+- The song name's title-to-artist baseline gap is within 0.6 pt and its fade ends at the same column, with a matching ramp. The artist's brightness is within 7 %. The test machine has no SF Pro, so glyph widths differ by the fallback font's.
 - Frame by frame through a press and glyph swap, the highlight's brightness agrees within 0.008 (RMS, on a 0–1 scale) and the glyph's size within 1.3 % (press-and-hold) or 3 % (quick tap: in the recording, the tap's highlight lags its glyph by about a frame).
 
 ## Performance
@@ -459,6 +481,7 @@ src/element.ts          <am-lyrics>
 src/icon-button.ts      <am-icon-button>
 src/progress.ts         <am-progress>
 src/cover.ts            <am-cover>
+src/song-info.ts        <am-song-info>
 src/background/         background: engine (WebGL2), shaders, worker, image loading, motion
 src/background-element.ts  <am-lyrics-background>
 src/bindings/           React components, Svelte actions and components
