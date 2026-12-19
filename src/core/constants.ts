@@ -202,6 +202,15 @@ export const HIGHLIGHT_PAD_Y_EM = 12 / 34;
 export const HIGHLIGHT_RADIUS_EM = 15 / 34;
 export const HIGHLIGHT_ALPHA = 0.07;
 export const HIGHLIGHT_FADE = 0.25;
+/**
+ * The pressed line sinks to 96 % on the icon glyph's spring (ω 12.25, ζ 0.6)
+ * under the highlight and springs back on release, holding at least 0.1 s so
+ * a quick tap still shows it. The size is chosen by eye, not measured.
+ */
+export const LINE_PRESSED_SCALE = 0.96;
+export const LINE_PRESS_OMEGA = 12.25;
+export const LINE_PRESS_ZETA = 0.6;
+export const LINE_PRESS_MIN_HOLD = 0.1;
 /** After the user scrolls by hand, auto-follow resumes after this idle time. */
 export const MANUAL_SCROLL_IDLE = 3;
 

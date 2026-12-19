@@ -30,6 +30,10 @@ import {
   LIFT_EM,
   LIFT_TAU,
   LINE_GAP_EM,
+  LINE_PRESS_MIN_HOLD,
+  LINE_PRESS_OMEGA,
+  LINE_PRESS_ZETA,
+  LINE_PRESSED_SCALE,
   MANUAL_SCROLL_IDLE,
   ROMAN_BASELINE_GAP_EM,
   ROMAN_ROW_HEIGHT_EM,
@@ -254,6 +258,8 @@ class Clock {
 }
 
 const defaultNow = () => performance.now() / 1000;
+/** A press scale this close to its target (0.05 px across a 500 px line) has settled. */
+const PRESS_TOL = 1e-4;
 /**
  * Tolerances for compositor curves. Position 0.01 px; scale 2e-5 (0.01 px
  * across a 500 px line); opacity 1/2048 (an eighth of an 8-bit step).
@@ -349,6 +355,8 @@ export class LyricsRenderer extends EventTarget {
   private manualUntil = -1;
   private manual = false;
   private highlightState: { item: Item; pressed: boolean; releasedAt: number } | null = null;
+  /** Lines sunk by a press, or still springing back from one (an extra `transform: scale()`). */
+  private presses = new Map<Item, { s: SpringValue; at: number }>();
   private resizeObs: ResizeObserver | null = null;
   private mediaListeners: [string, EventListener][] = [];
   private pointer: { id: number; y0: number; off0: number; moved: boolean; item: Item | null } | null = null;
@@ -1110,6 +1118,7 @@ export class LyricsRenderer extends EventTarget {
 
     let busy = this.render(t, now);
     busy = this.updateHighlight(now) || busy;
+    busy = this.updatePresses(now) || busy;
     if (busy || (playing && !this.waapi)) this.kick();
     else this.sleep(t, now, playing, rate);
     return busy;
@@ -1868,7 +1877,10 @@ export class LyricsRenderer extends EventTarget {
     if (e.button !== 0) return;
     const item = this.itemAt(e.clientY);
     this.pointer = { id: e.pointerId, y0: e.clientY, off0: this.manualOffset, moved: false, item };
-    if (item) this.highlightState = { item, pressed: true, releasedAt: 0 };
+    if (item) {
+      this.highlightState = { item, pressed: true, releasedAt: 0 };
+      this.pressLine(item, this.opts.now());
+    }
     this.kick();
   };
 
@@ -1880,6 +1892,7 @@ export class LyricsRenderer extends EventTarget {
       p.moved = true;
       this.viewport.setPointerCapture(e.pointerId);
       if (this.highlightState) this.highlightState = { ...this.highlightState, pressed: false, releasedAt: this.opts.now() };
+      if (p.item) this.releaseLine(p.item, this.opts.now());
       this.beginManual();
     }
     if (p.moved) this.scrollManual(p.off0 + dy - this.manualOffset);
@@ -1891,6 +1904,7 @@ export class LyricsRenderer extends EventTarget {
     this.pointer = null;
     const now = this.opts.now();
     if (this.highlightState?.pressed) this.highlightState = { ...this.highlightState, pressed: false, releasedAt: now };
+    if (p.item) this.releaseLine(p.item, now);
     if (!p.moved && p.item && e.type === 'pointerup') {
       const it = p.item;
       const time = it.start;
@@ -1975,5 +1989,41 @@ export class LyricsRenderer extends EventTarget {
       return false;
     }
     return true;
+  }
+
+  /** Sink a pressed line under the highlight, as the controls' glyphs sink. */
+  private pressLine(it: Item, now: number): void {
+    if (this.reducedMotion) return;
+    let p = this.presses.get(it);
+    if (!p) this.presses.set(it, (p = { s: new SpringValue(1), at: now }));
+    p.at = now;
+    p.s.retarget(now, now, LINE_PRESSED_SCALE, LINE_PRESS_OMEGA, LINE_PRESS_ZETA);
+  }
+
+  private releaseLine(it: Item, now: number): void {
+    const p = this.presses.get(it);
+    if (!p || p.s.target === 1) return;
+    p.s.retarget(now, Math.max(now, p.at + LINE_PRESS_MIN_HOLD), 1, LINE_PRESS_OMEGA, LINE_PRESS_ZETA);
+  }
+
+  /**
+   * The press scale is a `transform`, applied after the line's own `translate`
+   * and `scale` (which may run on the compositor) about the same origin, so the
+   * two sizes multiply without touching the line's motion.
+   */
+  private updatePresses(now: number): boolean {
+    let busy = false;
+    for (const [it, p] of this.presses) {
+      const idle = p.s.idle(now, PRESS_TOL);
+      const done = p.s.target === 1 && idle;
+      if (done || !this.items.includes(it)) {
+        it.el.style.transform = '';
+        this.presses.delete(it);
+        continue;
+      }
+      it.el.style.transform = `scale(${p.s.value(now).toFixed(4)})`;
+      if (!idle) busy = true;
+    }
+    return busy;
   }
 }
