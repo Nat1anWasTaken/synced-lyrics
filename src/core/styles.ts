@@ -18,6 +18,11 @@ import {
   ROMAN_MAIN_GAP_EM,
   ROMAN_ROMAN_GAP_EM,
   ROW_HEIGHT_EM,
+  TRANSLATION_GAP_EM,
+  TRANSLATION_LETTER_SPACING_EM,
+  TRANSLATION_ROW_HEIGHT_EM,
+  TRANSLATION_SIZE_EM,
+  TRANSLATION_WEIGHT,
   UNSUNG_ALPHA,
   HANGUL_BASELINE_SHIFT_EM,
 } from './constants.js';
@@ -183,6 +188,26 @@ export const STYLES = /* css */ `
   line-height: var(--aml-roman-lh, 1.2em);
   margin-top: var(--aml-roman-dy, 0px);
 }
+/* Translation: one block under the main rows, in the romanization's type, wrapping like the line. */
+.aml-tr {
+  position: relative;
+  max-width: min(${MAX_WIDTH_RATIO * 100}%, var(--am-lyrics-max-line-width, 100%));
+  margin-top: ${n(TRANSLATION_GAP_EM)}em;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-align: left;
+}
+/* The type is set on the text, so the row's max-width resolves at the line's size, like .aml-rows. */
+.aml-tr-t {
+  font-size: ${n(TRANSLATION_SIZE_EM)}em;
+  font-weight: var(--am-lyrics-translation-font-weight, ${TRANSLATION_WEIGHT});
+  letter-spacing: ${n(TRANSLATION_LETTER_SPACING_EM)}em;
+  line-height: ${n(TRANSLATION_ROW_HEIGHT_EM / TRANSLATION_SIZE_EM)}em;
+}
+.aml-end .aml-tr { margin-left: auto; text-align: right; }
+.aml-no-tr .aml-tr { display: none; }
+/* In the active line the translation starts at the unsung words' level; the renderer brightens it as the line starts. */
+.aml-fill .aml-tr-t { opacity: var(--aml-au); will-change: opacity; }
 .aml-bg {
   position: relative;
   max-width: min(${MAX_WIDTH_RATIO * 100}%, var(--am-lyrics-max-line-width, 100%));

@@ -26,6 +26,7 @@ export function normalizeLyrics(input: LyricsInput | null | undefined): Lyrics {
       align: l.align,
       agent: l.agent,
       background: l.background?.map((s) => ({ ...s })),
+      translation: l.translation?.trim() || undefined,
     });
   }
   lines.sort((a, b) => a.start - b.start);
@@ -141,7 +142,9 @@ const TTM = 'http://www.w3.org/ns/ttml#metadata';
  * TTML as served by Apple Music: `<p>` per line, `<span>` per syllable,
  * whitespace between spans marks word boundaries, `ttm:agent` picks the
  * singer and `ttm:role="x-bg"` marks background vocals. Transliterations
- * in `<transliterations>` metadata become romanization.
+ * in `<transliterations>` metadata become romanization, and the first
+ * language in `<translations>` metadata (or a `ttm:role="x-translation"`
+ * span inside the line) becomes the line's translation.
  */
 export function parseTTML(xml: string): Lyrics {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
@@ -165,6 +168,19 @@ export function parseTTML(xml: string): Lyrics {
     }
   }
 
+  // Translations keyed by line id, from the first <translation> (language) that has any text.
+  // A line it leaves out has none (or its inline one): other languages don't fill gaps.
+  // Background-vocal parts (x-bg spans) are left out; only the main line is translated.
+  const translated = new Map<string, string>();
+  for (const tr of Array.from(doc.getElementsByTagName('translation'))) {
+    for (const t of Array.from(tr.getElementsByTagName('text'))) {
+      const key = t.getAttribute('for');
+      const text = mainText(t);
+      if (key && text && !translated.has(key)) translated.set(key, text);
+    }
+    if (translated.size) break;
+  }
+
   const getAttr = (el: Element, name: string) =>
     el.getAttribute(name) ?? el.getAttributeNS(TTM, name.replace(/^ttm:/, '')) ?? null;
 
@@ -183,7 +199,11 @@ export function parseTTML(xml: string): Lyrics {
         collect(span, out, bg, true);
         continue;
       }
-      if (role === 'x-translation' || role === 'x-roman') continue;
+      if (role === 'x-translation') {
+        if (!inBg && inline.translation == null) inline.translation = mainText(span);
+        continue;
+      }
+      if (role === 'x-roman') continue;
       const begin = parseTime(span.getAttribute('begin'));
       const end = parseTime(span.getAttribute('end'));
       const hasSpanChild = Array.from(span.children).some((c) => c.localName === 'span');
@@ -197,8 +217,10 @@ export function parseTTML(xml: string): Lyrics {
     }
   };
 
+  const inline: { translation?: string } = {};
   const lines: LyricLineInput[] = [];
   for (const p of Array.from(doc.getElementsByTagName('p'))) {
+    inline.translation = undefined;
     const begin = parseTime(p.getAttribute('begin'));
     const end = parseTime(p.getAttribute('end'));
     const syllables: LyricSyllable[] = [];
@@ -214,12 +236,34 @@ export function parseTTML(xml: string): Lyrics {
     lines.push({
       start: begin ?? syllables[0]?.start,
       end: end ?? syllables[syllables.length - 1]?.end,
-      text: syllables.length ? undefined : (p.textContent ?? '').trim(),
+      // Line-synced: the line's own text, without inline translation or romanization spans.
+      text: syllables.length ? undefined : textWithout(p, ['x-translation', 'x-roman']),
       syllables,
       background: background.length ? background : undefined,
       agent: agent ?? undefined,
       align: agentSide(agent),
+      translation: (key ? translated.get(key) : undefined) ?? inline.translation,
     });
   }
   return normalizeLyrics(lines);
+}
+
+/** Text of an element without its background-vocal (`ttm:role="x-bg"`) spans, whitespace collapsed. */
+const mainText = (el: Element): string => textWithout(el, ['x-bg']);
+
+/** Text of an element without the spans of the given `ttm:role`s, whitespace collapsed once at the end. */
+function textWithout(el: Element, roles: string[]): string {
+  const collect = (e: Element): string => {
+    let out = '';
+    for (const node of Array.from(e.childNodes)) {
+      if (node.nodeType === 3) out += node.textContent ?? '';
+      else if (node.nodeType === 1) {
+        const c = node as Element;
+        const role = c.getAttribute('ttm:role') ?? c.getAttributeNS(TTM, 'role');
+        if (!role || !roles.includes(role)) out += collect(c);
+      }
+    }
+    return out;
+  };
+  return collect(el).replace(/\s+/g, ' ').trim();
 }

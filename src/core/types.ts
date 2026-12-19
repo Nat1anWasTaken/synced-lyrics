@@ -31,6 +31,12 @@ export interface LyricLine {
   agent?: string;
   /** Background vocals, shown smaller under the main text while the line is active. */
   background?: LyricSyllable[];
+  /**
+   * A translation of the whole line, shown in smaller type under it (and
+   * above any background vocals). It has no timing of its own: it brightens
+   * when the line starts and dims with it when the line ends.
+   */
+  translation?: string;
 }
 
 export interface Lyrics {
@@ -54,4 +60,5 @@ export interface LyricLineInput {
   align?: LineAlign;
   agent?: string;
   background?: LyricSyllable[];
+  translation?: string;
 }

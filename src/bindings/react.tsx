@@ -24,6 +24,8 @@ export interface AmLyricsProps {
   interludeMinGap?: number;
   timeOffset?: number;
   seekOnClick?: boolean;
+  /** Show lines' translations under them. Default true. */
+  showTranslation?: boolean;
   /** Font stack, e.g. `'"Inter", sans-serif'`. Defaults to SF Pro / PingFang, then Noto Sans. */
   fontFamily?: string;
   /**
@@ -58,10 +60,15 @@ export const AmLyrics = forwardRef<AmLyricsElement, AmLyricsProps>(function AmLy
     };
   }, []);
 
-  const { lyrics, media, currentTime, playing, playbackRate, interludeMinGap, timeOffset, seekOnClick } = props;
+  const { lyrics, media, currentTime, playing, playbackRate, interludeMinGap, timeOffset, seekOnClick, showTranslation } = props;
   useEffect(() => {
     el.current!.renderer.setOptions({ interludeMinGap, timeOffset, seekOnClick });
   }, [interludeMinGap, timeOffset, seekOnClick]);
+  // Through the attribute, which the element reads back whenever another attribute changes;
+  // leaving the prop out restores the default (shown).
+  useEffect(() => {
+    el.current!.toggleAttribute('no-translation', showTranslation === false);
+  }, [showTranslation]);
   useEffect(() => {
     el.current!.lyrics = lyrics ?? null;
   }, [lyrics]);

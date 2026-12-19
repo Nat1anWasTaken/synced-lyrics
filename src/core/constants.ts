@@ -57,6 +57,33 @@ export const ROMAN_ROW_HEIGHT_EM = 71.1 / 34;
  */
 export const HANGUL_BASELINE_SHIFT_EM = -0.62 / 34;
 
+/* --------------------------------------------------------- translation */
+
+/**
+ * A line's translation sits under its main text (and romanization), above
+ * any background vocals, in the romanization row's type: SF Pro Semibold
+ * 20 pt. The translation isn't in the recordings the rest of this file was
+ * measured from, so these numbers are estimates in the same visual
+ * language, not measurements: wrapped rows 25 pt apart, and 6 pt between
+ * the main text's last row and the translation's first.
+ */
+export const TRANSLATION_SIZE_EM = 20 / 34;
+export const TRANSLATION_WEIGHT = 600;
+export const TRANSLATION_LETTER_SPACING_EM = 0.27 / 20; // em of the translation font
+export const TRANSLATION_ROW_HEIGHT_EM = 25 / 34;
+export const TRANSLATION_GAP_EM = 6 / 34;
+/**
+ * The translation has no timing of its own. It waits at the unsung level
+ * (`UNSUNG_ALPHA`, like the words above it) and brightens to this level as
+ * the line starts, easing out (cubic) over `TRANSLATION_FADE` s or the
+ * line's length, whichever is shorter. When the line hands over it drops
+ * back at once, together with the sung words. (Estimates, as above.)
+ */
+export const TRANSLATION_ACTIVE_ALPHA = 0.6;
+export const TRANSLATION_FADE = 0.5;
+/** Turning translations on fades them in (ease-out cubic) while the lines spring apart. */
+export const TRANSLATION_SHOW_DURATION = 0.35;
+
 /* ---------------------------------------------------------- appearance */
 
 /**
