@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.3.0](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v2.2.2...v2.3.0) (2026-12-19)
+
+
+### Features
+
+* size lyrics and controls for desktop and tablet layouts ([62074e6](https://github.com/Nat1anWasTaken/synced-lyrics/commit/62074e65711f062c4b89caa4ec093f49fe313298))
+* size lyrics and controls for desktop and tablet layouts ([9864eb7](https://github.com/Nat1anWasTaken/synced-lyrics/commit/9864eb7197a18179fd030472deafeff15e1c6ee1))
+
+
+### Bug Fixes
+
+* keep demo presets' shape and update the fontSize doc ([aab598c](https://github.com/Nat1anWasTaken/synced-lyrics/commit/aab598c1b67cd66d412fddb48ceabdd4523f999f))
+
 ## [2.2.2](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v2.2.1...v2.2.2) (2026-12-19)
 
 
