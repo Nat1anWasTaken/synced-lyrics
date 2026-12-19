@@ -18,14 +18,15 @@ for (const [entry, names] of [
   ['icon-button', ['AmIconButtonElement', 'defineAmIconButton']],
   ['progress', ['AmProgressElement', 'defineAmProgress', 'formatTime']],
   ['cover', ['AmCoverElement', 'defineAmCover']],
+  ['song-info', ['AmSongInfoElement', 'defineAmSongInfo']],
 ]) {
   const m = await import(`../dist/${entry}.js`);
   for (const n of names) assert.ok(m[n], `synced-lyrics/${entry} is missing ${n}`);
 }
-for (const name of ['AmIconButtonElement', 'AmProgressElement', 'AmCoverElement', 'ICONS', 'defineIcon']) assert.ok(root[name], `synced-lyrics is missing export ${name}`);
+for (const name of ['AmIconButtonElement', 'AmProgressElement', 'AmCoverElement', 'AmSongInfoElement', 'ICONS', 'defineIcon']) assert.ok(root[name], `synced-lyrics is missing export ${name}`);
 
 const react = await import('../dist/react.js');
-for (const name of ['AmLyrics', 'AmLyricsBackground', 'AmIconButton', 'AmProgress', 'AmCover']) assert.ok(react[name], `synced-lyrics/react is missing ${name}`);
+for (const name of ['AmLyrics', 'AmLyricsBackground', 'AmIconButton', 'AmProgress', 'AmCover', 'AmSongInfo']) assert.ok(react[name], `synced-lyrics/react is missing ${name}`);
 
 const svelte = await import('../dist/svelte.js');
 assert.equal(typeof svelte.amLyrics, 'function', 'synced-lyrics/svelte is missing amLyrics');

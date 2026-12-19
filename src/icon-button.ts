@@ -15,7 +15,7 @@ import {
   GLYPH_PRESSED_SCALE,
   GLYPH_ZETA,
 } from './core/constants.js';
-import { ICON_VIEWBOX, ICONS } from './core/icons.js';
+import { applyIcon, ICON_VIEWBOX, ICONS } from './core/icons.js';
 import { BaseElement, Channel, eventTime, now, prefersReducedMotion } from './core/motion.js';
 import { easeInOutSine, SpringSegment } from './core/spring.js';
 
@@ -25,6 +25,7 @@ const STYLE = /* css */ `
 :host {
   display: inline-block;
   position: relative;
+  --g: var(--am-icon-button-glyph-size, var(--am-icon-button-size, ${BUTTON_SIZE}px));
   width: var(--am-icon-button-size, ${BUTTON_SIZE}px);
   height: var(--am-icon-button-size, ${BUTTON_SIZE}px);
   vertical-align: middle;
@@ -49,7 +50,17 @@ button {
 button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .disc, .glyph { position: absolute; inset: 0; pointer-events: none; }
 .disc { border-radius: 50%; background: currentColor; opacity: 0; }
-svg { display: block; width: 100%; height: 100%; overflow: visible; fill: currentColor; }
+/* The glyph's 61.6 pt drawing area, centred: as big as the button unless --am-icon-button-glyph-size says otherwise. */
+svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--g);
+  height: var(--g);
+  margin: calc(var(--g) / -2) 0 0 calc(var(--g) / -2);
+  overflow: visible;
+  fill: currentColor;
+}
 `;
 
 const LABELS: Record<string, string> = {
@@ -60,6 +71,9 @@ const LABELS: Record<string, string> = {
   next: 'Next',
   backward: 'Previous',
   previous: 'Previous',
+  favorite: 'Favorite',
+  'favorite-filled': 'Favorite',
+  more: 'More',
 };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -86,10 +100,13 @@ interface Layer {
  * display's refresh rate and the main thread does nothing between inputs.
  *
  * Attributes: `icon` (`play`, `pause`, `forward`/`next`, `backward`/`previous`,
- * or a name given to `defineIcon`), `label` (accessible name; defaults from
+ * `favorite`, `favorite-filled`, `more`, or a name given to `defineIcon`), `label` (accessible name; defaults from
  * the icon), `disabled`.
  *
  * Styling: `--am-icon-button-size` (61.6px: the phone's size in pt),
+ * `--am-icon-button-glyph-size` (the glyph's 61.6 pt drawing area, default
+ * the button size: set it to keep the glyph at the phone's scale in a smaller
+ * button, as for favourite and more),
  * `--am-icon-button-color`, `--am-icon-button-blend-mode`
  * (`plus-lighter`, like the lyrics), `--am-icon-button-disabled-opacity`.
  * It fires ordinary `click` events.
@@ -197,7 +214,7 @@ export class AmIconButtonElement extends BaseElement {
     this.shown = name;
     if (first || this.reduced) {
       const l = this.layers[this.front];
-      l.path.setAttribute('d', ICONS[name] ?? '');
+      applyIcon(l.path, ICONS[name]);
       this.displayed = name;
       l.opacity.set(1);
       l.scale.set(this.pressed && !this.reduced ? GLYPH_PRESSED_SCALE : 1);
@@ -217,7 +234,7 @@ export class AmIconButtonElement extends BaseElement {
     const out = this.layers[this.front];
     this.front = 1 - this.front;
     const inn = this.layers[this.front];
-    inn.path.setAttribute('d', ICONS[this.shown ?? ''] ?? '');
+    applyIcon(inn.path, ICONS[this.shown ?? '']);
     this.displayed = this.shown;
 
     out.scale.tween(t, GLYPH_OUT_SCALE, GLYPH_OUT_DURATION);
