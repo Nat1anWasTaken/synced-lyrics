@@ -1,7 +1,7 @@
 {
   "name": "synced-lyrics",
   "version": "1.0.0",
-  "description": "Apple Music style time-synced lyrics (word fill, spring scrolling, blur, interlude dots), transport buttons, progress bar and artwork as framework-agnostic web components, with React and Svelte bindings.",
+  "description": "Apple Music style time-synced lyrics (word fill, spring scrolling, blur, interlude dots), flowing album-art background, transport buttons, progress bar and artwork as framework-agnostic web components, with React and Svelte bindings.",
   "keywords": [
     "lyrics",
     "synced-lyrics",
@@ -13,6 +13,9 @@
     "react",
     "svelte",
     "apple-music",
+    "webgl",
+    "album-art",
+    "background",
     "progress-bar",
     "artwork"
   ],
@@ -41,6 +44,10 @@
       "types": "./dist/types/element.d.ts",
       "default": "./dist/element.js"
     },
+    "./background": {
+      "types": "./dist/types/background-element.d.ts",
+      "default": "./dist/background.js"
+    },
     "./icon-button": {
       "types": "./dist/types/icon-button.d.ts",
       "default": "./dist/icon-button.js"
@@ -65,6 +72,11 @@
       "types": "./dist/AmLyrics.svelte.d.ts",
       "svelte": "./dist/AmLyrics.svelte",
       "default": "./dist/AmLyrics.svelte"
+    },
+    "./svelte/AmLyricsBackground.svelte": {
+      "types": "./dist/AmLyricsBackground.svelte.d.ts",
+      "svelte": "./dist/AmLyricsBackground.svelte",
+      "default": "./dist/AmLyricsBackground.svelte"
     },
     "./package.json": "./package.json"
   },

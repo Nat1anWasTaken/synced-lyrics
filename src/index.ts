@@ -5,6 +5,11 @@ export type { Lyrics, LyricLine, LyricSyllable, LyricsInput, LyricLineInput, Lin
 export { DEFAULT_FONT_FAMILY } from './core/styles.js';
 export * as constants from './core/constants.js';
 export { AmLyricsElement, defineAmLyrics } from './element.js';
+export { BackgroundRenderer, BACKGROUND_DEFAULTS } from './background/renderer.js';
+export type { BackgroundOptions } from './background/renderer.js';
+export { prepareArtwork, ART_SIZE } from './background/image.js';
+export type { BackgroundImageSource } from './background/image.js';
+export { AmLyricsBackgroundElement, defineAmLyricsBackground } from './background-element.js';
 export { AmIconButtonElement, defineAmIconButton } from './icon-button.js';
 export { ICONS, defineIcon, roundedPolygon } from './core/icons.js';
 export { AmProgressElement, defineAmProgress, formatTime } from './progress.js';

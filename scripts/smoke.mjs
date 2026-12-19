@@ -3,13 +3,16 @@
 import assert from 'node:assert/strict';
 
 const root = await import('../dist/index.js');
-for (const name of ['LyricsRenderer', 'AmLyricsElement', 'defineAmLyrics', 'normalizeLyrics', 'parseLRC', 'parseTTML', 'parseTime', 'DEFAULT_FONT_FAMILY', 'constants']) {
+for (const name of ['LyricsRenderer', 'AmLyricsElement', 'defineAmLyrics', 'normalizeLyrics', 'parseLRC', 'parseTTML', 'parseTime', 'DEFAULT_FONT_FAMILY', 'constants', 'BackgroundRenderer', 'AmLyricsBackgroundElement', 'defineAmLyricsBackground', 'BACKGROUND_DEFAULTS', 'prepareArtwork']) {
   assert.ok(root[name], `synced-lyrics is missing export ${name}`);
 }
 assert.equal(root.parseLRC('[00:01.00]hello').lines[0].text, 'hello');
 
 const element = await import('../dist/element.js');
 assert.ok(element.AmLyricsElement && element.defineAmLyrics);
+
+const background = await import('../dist/background.js');
+assert.ok(background.AmLyricsBackgroundElement && background.defineAmLyricsBackground);
 
 for (const [entry, names] of [
   ['icon-button', ['AmIconButtonElement', 'defineAmIconButton']],
@@ -22,9 +25,10 @@ for (const [entry, names] of [
 for (const name of ['AmIconButtonElement', 'AmProgressElement', 'AmCoverElement', 'ICONS', 'defineIcon']) assert.ok(root[name], `synced-lyrics is missing export ${name}`);
 
 const react = await import('../dist/react.js');
-for (const name of ['AmLyrics', 'AmIconButton', 'AmProgress', 'AmCover']) assert.ok(react[name], `synced-lyrics/react is missing ${name}`);
+for (const name of ['AmLyrics', 'AmLyricsBackground', 'AmIconButton', 'AmProgress', 'AmCover']) assert.ok(react[name], `synced-lyrics/react is missing ${name}`);
 
 const svelte = await import('../dist/svelte.js');
 assert.equal(typeof svelte.amLyrics, 'function', 'synced-lyrics/svelte is missing amLyrics');
+assert.equal(typeof svelte.amLyricsBackground, 'function', 'synced-lyrics/svelte is missing amLyricsBackground');
 
 console.log('smoke: all entry points import cleanly without a DOM');

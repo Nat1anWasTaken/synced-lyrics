@@ -1,6 +1,6 @@
 # synced-lyrics
 
-Apple Music style time-synced lyrics as a framework-agnostic web component (`<am-lyrics>`), with React and Svelte bindings. Alongside it, the Now Playing screen's transport buttons (`<am-icon-button>`), progress bar (`<am-progress>`) and artwork (`<am-cover>`).
+Apple Music style time-synced lyrics as a framework-agnostic web component (`<am-lyrics>`), and the flowing album-art background that goes behind them (`<am-lyrics-background>`), with React and Svelte bindings. Alongside them, the Now Playing screen's transport buttons (`<am-icon-button>`), progress bar (`<am-progress>`) and artwork (`<am-cover>`).
 
 Not affiliated with or endorsed by Apple. "Apple Music" describes the visual style this component recreates.
 
@@ -270,7 +270,103 @@ To pin the size, set `--am-lyrics-font-size` (or the `fontSize` prop): `34px` gi
 | `--am-lyrics-letter-spacing` | `0.0074em` | |
 | `--am-lyrics-hangul-baseline-shift` | `-0.018em` | |
 
-The component is transparent. Put it over your own background (album art, gradient); the additive blend needs something behind it to light up.
+The component is transparent. Put it over a background: [`<am-lyrics-background>`](#background) makes Apple Music's flowing one from the album art, or use your own (gradient, image). The additive blend needs something behind it to light up.
+
+## Background
+
+`<am-lyrics-background>` turns an image, usually the album art, into Apple Music's flowing background: the artwork blurred far past recognition, slowly turning and drifting, and dimmed so white lyrics added on top stay readable. Give it an image and it does the rest: it decodes and shrinks the image, crossfades when the image changes, animates, pauses when off screen and stops when nothing moves.
+
+```js
+import 'synced-lyrics/background'; // registers <am-lyrics-background>
+```
+
+```html
+<am-lyrics-background src="/cover.jpg" style="position: absolute; inset: 0">
+  <am-lyrics src="/song.ttml" autoplay></am-lyrics>
+</am-lyrics-background>
+```
+
+Children are shown on top of the background, and `<am-lyrics>` placed inside blends into it (`plus-lighter`), as on the phone. The element can also stand on its own behind other content.
+
+```js
+const bg = document.querySelector('am-lyrics-background');
+bg.src = '/next-cover.jpg';          // crossfades once decoded
+bg.image = fileInput.files[0];       // or a Blob/File, <img>, canvas, ImageBitmap, VideoFrame, ImageData
+bg.image = null;                     // fade out
+bg.pause(); bg.play();
+bg.addEventListener('load', () => {}); // the image is on screen
+bg.addEventListener('error', (e) => console.error(e.detail.error));
+```
+
+| Attribute | Default | |
+| --- | --- | --- |
+| `src` | | Image URL. Cross-origin images need CORS headers, as for any WebGL texture |
+| `speed` | `1` | Animation speed; `0` holds still |
+| `brightness` | `0.65` | Multiplies the colour. Measured against the recording: the phone dims the artwork to about 65 % |
+| `saturation` | `1.1` | |
+| `blur` | `0.08` | Gaussian σ as a fraction of the longer side |
+| `transition` | `1` | Crossfade between images, seconds |
+| `resolution` | `1` | Canvas pixels per CSS pixel. There is no detail finer than the blur, so 1 looks the same as `devicePixelRatio` for a fraction of the work |
+| `crossorigin` | `anonymous` | `use-credentials` to send cookies with the image request |
+| `paused` | | Hold the current frame |
+
+Properties: `src`, `image`, `playing`, `renderer`. Methods: `play()`, `pause()`. Events: `load`, `error`.
+
+With `prefers-reduced-motion`, the background holds still (images still crossfade). Pass `respectReducedMotion: false` to the renderer to keep it moving.
+
+### React and Svelte
+
+```tsx
+import { AmLyrics, AmLyricsBackground } from 'synced-lyrics/react';
+
+<AmLyricsBackground src={coverUrl} style={{ position: 'absolute', inset: 0 }}>
+  <AmLyrics lyrics={ttml} media={audio} />
+</AmLyricsBackground>
+```
+
+Props: `src`, `image`, `speed`, `brightness`, `saturation`, `blur`, `transition`, `resolution`, `crossOrigin`, `playing`, `className`, `style`, `children`, `onLoad`, `onError`. The ref is the element.
+
+```svelte
+<script>
+  import AmLyricsBackground from 'synced-lyrics/svelte/AmLyricsBackground.svelte';
+  import { amLyricsBackground } from 'synced-lyrics/svelte';
+</script>
+
+<AmLyricsBackground src={coverUrl} style="position: absolute; inset: 0">
+  <AmLyrics lyrics={ttml} media={audio} />
+</AmLyricsBackground>
+
+<!-- or, drawing into an element of your own: -->
+<div style="position: absolute; inset: 0" use:amLyricsBackground={{ image: coverUrl }}></div>
+```
+
+Without a framework, `new BackgroundRenderer(container, options)` draws into any positioned element; `setImage(source)` returns a promise that settles when the image is on screen.
+
+### How it's drawn
+
+Each frame is three WebGL2 passes:
+
+1. **Scene.** Four copies of the artwork, layered and soft-edged, each turning and orbiting at its own slow rate, with a gentle low-frequency warp so they flow instead of turning rigidly. This is drawn into a tiny target, 63 texels along the longer side, because the result is about to be blurred: the artwork is shrunk to 256 px once, when it arrives, and sampled through its mipmaps.
+2. **Blur.** A separable Gaussian of σ = 5 texels (8 % of the longer side), 8 bilinear fetches per direction, in half-float so it never rounds. The target has a 3σ margin on each side, so the edges blur over real content rather than a clamped border.
+3. **Present.** The only pass that touches every canvas pixel: a cubic B-spline upscale (four bilinear fetches, C² smooth, so a 63-texel image stretched over a 4K screen shows no grid or creases), the brightness and saturation, and one step of triangular dither so dark gradients don't band.
+
+Blending happens on the sRGB-encoded colours, as CSS does. In linear light the gold of a cover swallowed its black areas; perceptual blending keeps the deep shadows the phone shows. With the recording's artwork, the rendered background comes close to the phone's brightness distribution (5th/50th/95th percentile 28/46/62 against 35/49/66, in 8-bit levels, in a band of the screen without text) and its rate of change (0.7 levels per second at the edges, against 0.8).
+
+### Performance
+
+The frames are drawn **in a worker**, into an `OffscreenCanvas`, on the worker's own `requestAnimationFrame`. The page's main thread does nothing per frame, so the background keeps the display's refresh rate (120 Hz, 144 Hz and up) however busy the page is: in a trace with the main thread blocked for one second, the worker kept drawing while a main-thread renderer froze for the whole second. The image is fetched and decoded in the worker as well; an `<img>` or canvas is copied into an `ImageBitmap` and handed over. The worker is inlined in the bundle and started from a blob URL, so it needs no bundler set-up. Where a worker can't draw (no `OffscreenCanvas` WebGL2, or a Content Security Policy without `worker-src blob:`), the same engine runs on the main thread; without WebGL2 at all, a static CSS-blurred image is shown.
+
+Per frame the GPU draws the 63-texel scene (one texture fetch per copy), two blur passes over it, and one full-screen pass of four fetches from a texture small enough to stay in cache. The frame loop allocates nothing. It runs only while something changes: paused with no crossfade, scrolled off screen, or in a hidden tab, no frames are drawn at all. A lost WebGL context is restored, with its images, by itself.
+
+Measured in headless Chrome with software rendering (SwiftShader on 4 CPU cores, so far slower than any GPU; the frame time is almost all the present pass, rasterized on the CPU):
+
+| Canvas | Main thread per frame | Whole frame, software GPU |
+| --- | --- | --- |
+| 402 × 874 | 0.10 ms | 11 ms |
+| 1920 × 1080 | 0.09 ms | 52 ms |
+| 3840 × 2160 | 0.10 ms | 198 ms |
+
+No real GPU was available to measure on. On one, the present pass is a few million fetches from a cached texture and one write per pixel, which should take well under a millisecond even at 4K. If it doesn't, `resolution` below 1 draws fewer pixels and lets the compositor scale them up, at no visible cost to an image this smooth.
 
 ## What it reproduces
 
@@ -363,8 +459,10 @@ src/element.ts          <am-lyrics>
 src/icon-button.ts      <am-icon-button>
 src/progress.ts         <am-progress>
 src/cover.ts            <am-cover>
-src/bindings/           React component, Svelte action and component
-demo/                   demo page with original sample lyrics
+src/background/         background: engine (WebGL2), shaders, worker, image loading, motion
+src/background-element.ts  <am-lyrics-background>
+src/bindings/           React components, Svelte actions and components
+demo/                   demo page with original sample lyrics and generated covers
 test/                   unit tests (node:test)
 ```
 
@@ -372,8 +470,8 @@ test/                   unit tests (node:test)
 
 ```bash
 npm install
-npm run build          # dist/: ESM, IIFE, type declarations, Svelte component
-npm test               # parser, spring and controls unit tests
+npm run build          # dist/: ESM, IIFE, type declarations, Svelte components
+npm test               # parser, spring, background and controls unit tests
 npm run smoke          # import every entry point without a DOM (SSR safety)
 npm run lint:package   # publint + "are the types wrong"
 npx http-server -c-1 -p 5173 .   # then open http://localhost:5173/demo/
