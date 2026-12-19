@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.4.0](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v2.3.0...v2.4.0) (2026-12-19)
+
+
+### Features
+
+* **demo:** widen the song name over the hidden buttons when idle ([98adf35](https://github.com/Nat1anWasTaken/synced-lyrics/commit/98adf3566fb3f8ab1f386c98e8acd58bfb315ace))
+* hide the controls and centre the artwork when the player is idle ([374523a](https://github.com/Nat1anWasTaken/synced-lyrics/commit/374523abe3692442dc8675c5982d816cf38e7359))
+* hide the controls and centre the artwork when the player is idle ([bc59500](https://github.com/Nat1anWasTaken/synced-lyrics/commit/bc59500608c2b60726db6b33cc8b643d239fc05b))
+
 ## [2.3.0](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v2.2.2...v2.3.0) (2026-12-19)
 
 
