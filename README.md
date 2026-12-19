@@ -175,10 +175,13 @@ const idle = watchIdle(player, { timeout: 3000 }); // idle.idle, idle.wake(), id
 /* Slide what remains to the middle of the column; --idle-shift is half the height the controls took. */
 .player am-cover, .player am-song-info { transition: translate 0.7s cubic-bezier(0.4, 0, 0.2, 1); }
 .player[idle] am-cover, .player[idle] am-song-info { translate: 0 var(--idle-shift); }
+/* Let the song name run over the faded buttons to the column's end; the buttons keep their place, so it just grows. */
+.player am-song-info { transition: translate 0.7s cubic-bezier(0.4, 0, 0.2, 1), margin-right 0.7s cubic-bezier(0.4, 0, 0.2, 1); }
+.player[idle] .song am-song-info { margin-right: calc(-1 * var(--idle-widen)); }
 .player[idle] { cursor: none; }
 ```
 
-The demo's desktop preset does this, and measures `--idle-shift` with a `ResizeObserver`.
+The demo's desktop preset does this, and measures `--idle-shift` and `--idle-widen` (from where the song name ends to the progress bar's end) with a `ResizeObserver`.
 
 ### `<am-icon-button>`
 

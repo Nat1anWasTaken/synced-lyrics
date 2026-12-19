@@ -86,16 +86,18 @@
     /*
      * Idle (watchIdle sets [idle] on the screen: 3 s without the pointer moving,
      * the pointer outside, or the window in the background). The progress bar,
-     * transport and the favourite and more buttons fade out, and the artwork and
-     * song name slide down by --idle-shift (half the height the controls took, set
+     * transport and the favourite and more buttons fade out, the song name widens
+     * into the buttons' room, and the artwork and song name slide down by --idle-shift (half the height the controls took, set
      * from script) so they sit in the middle of the column. Each fade and move is
      * on the element that carries the plus-lighter blend: opacity or a transform
      * on a wrapper would isolate it and the controls would lose their blend.
      */
-    am-cover, am-song-info { transition: translate 0.7s cubic-bezier(0.4, 0, 0.2, 1); }
+    am-cover, am-song-info { transition: translate 0.7s cubic-bezier(0.4, 0, 0.2, 1), margin-right 0.7s cubic-bezier(0.4, 0, 0.2, 1); }
     am-progress, .transport am-icon-button, .song am-icon-button { transition: opacity 0.35s ease 0.1s, visibility 0s; }
     .screen[idle] { cursor: none; }
     .screen[idle] am-cover, .screen[idle] am-song-info { translate: 0 var(--idle-shift, 0px); }
+    /* The song name widens over the faded buttons to the column's end (--idle-widen, from script); the buttons keep their place. */
+    .screen[idle] .song am-song-info { margin-right: calc(-1 * var(--idle-widen, 0px)); }
     .screen[idle] am-progress, .screen[idle] .transport am-icon-button, .screen[idle] .song am-icon-button {
       opacity: 0; visibility: hidden; pointer-events: none;
       transition: opacity 0.35s ease, visibility 0s 0.35s;
@@ -255,9 +257,14 @@
     watchIdle(screen);
     // Half the height under the song name that the controls take, so the rest centres in the column.
     // offsetTop ignores the idle translate, so this measures the resting layout.
+    // And how far the song name can widen: from where it ends beside the favourite button to the column's end
+    // (the progress bar's). The buttons stay put while it widens, so this holds while idle too.
     new ResizeObserver(() => {
       const gap = transport.offsetTop + transport.offsetHeight - (songRow.offsetTop + songRow.offsetHeight);
       screen.style.setProperty('--idle-shift', `${Math.max(0, gap / 2)}px`);
+      const nameEnd = favorite.offsetLeft - parseFloat(getComputedStyle(favorite).marginLeft);
+      const columnEnd = progress.offsetLeft + progress.offsetWidth;
+      screen.style.setProperty('--idle-widen', `${Math.max(0, columnEnd - nameEnd)}px`);
     }).observe(screen);
 
     // Presets: a device's screen, scaled down (keeping its shape) when the window is smaller.
