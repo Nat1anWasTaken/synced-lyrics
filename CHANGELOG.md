@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.2.2](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v2.2.1...v2.2.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* keep the press highlight around the text when padding changes ([edef52d](https://github.com/Nat1anWasTaken/synced-lyrics/commit/edef52dd539e2d588b81870f117abbe5e4e0a59e))
+* keep the press highlight around the text when padding changes ([7eac5d9](https://github.com/Nat1anWasTaken/synced-lyrics/commit/7eac5d9e910e7c6807e73d4f43c3fbeed2812f8f))
+* stop the word-fill mask from cutting off descenders ([49989a4](https://github.com/Nat1anWasTaken/synced-lyrics/commit/49989a4b5eddc783f0e26760c312349bea0ff7f3))
+* stop the word-fill mask from cutting off descenders ([537ea3f](https://github.com/Nat1anWasTaken/synced-lyrics/commit/537ea3f7e33c7da7d0d8501d403323b506846614))
+
 ## [2.2.1](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v2.2.0...v2.2.1) (2026-12-19)
 
 
