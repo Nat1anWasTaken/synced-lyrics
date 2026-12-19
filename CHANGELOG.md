@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.2.0](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v2.1.1...v2.2.0) (2026-12-19)
+
+
+### Features
+
+* show line translations under the lyrics ([37e972d](https://github.com/Nat1anWasTaken/synced-lyrics/commit/37e972df0930c19d84f841d7e00c1cb2aca427a7))
+* show line translations under the lyrics ([29f17de](https://github.com/Nat1anWasTaken/synced-lyrics/commit/29f17de11c6cc159bceead326858a67f8f6116b3))
+
+
+### Bug Fixes
+
+* translation parsing, visibility and fallbacks from review ([069e837](https://github.com/Nat1anWasTaken/synced-lyrics/commit/069e837f5e89f6887b4d90756f25452affd2947a))
+
 ## [2.1.1](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v2.1.0...v2.1.1) (2026-12-19)
 
 
