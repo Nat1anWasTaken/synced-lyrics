@@ -239,7 +239,7 @@ npx http-server -c-1 -p 5173 .   # then open http://localhost:5173/demo/
 
 ## Releasing
 
-Releases are automatic. Every push to `main` runs CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)). When it passes, [semantic-release](https://semantic-release.gitbook.io) reads the [Conventional Commit](https://www.conventionalcommits.org) messages since the last release:
+Releases go through a release pull request, the way [release-plz](https://release-plz.dev) does it for Rust crates. Every push to `main` runs CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)). When it passes, [release-please](https://github.com/googleapis/release-please) reads the [Conventional Commit](https://www.conventionalcommits.org) messages since the last release:
 
 | Commit | Release |
 | --- | --- |
@@ -248,6 +248,10 @@ Releases are automatic. Every push to `main` runs CI ([`.github/workflows/releas
 | `feat!: …` or a `BREAKING CHANGE:` footer | major (**2**.0.0) |
 | `docs:`, `chore:`, `test:`, `ci:`, `refactor:`, `style:` | none |
 
-semantic-release then publishes to npm with provenance, tags the commit and creates a GitHub release with generated notes. `package.json` keeps `0.0.0-development`; the published version comes from git tags.
+If anything releasable landed, it opens a pull request titled `chore(main): release x.y.z`, or updates the one already open. That pull request bumps the version in `package.json`, `package-lock.json` and `.release-please-manifest.json` and adds the release notes to `CHANGELOG.md`; edit them there if you like. Nothing is published until you merge it. The merge runs CI on `main` again, and this time release-please tags the commit and creates the GitHub release, and the workflow publishes that commit to npm with provenance.
 
-npm authentication uses trusted publishing (OIDC), so no token is stored once it's set up. On npmjs.com, open the package's settings and add a trusted publisher: GitHub Actions, user `Nat1anWasTaken`, repository `synced-lyrics`, workflow `release.yml`. Until then, for the very first release, an `NPM_TOKEN` repository secret (an npm granular access token with publish rights) is used instead. Delete it once trusted publishing works.
+To release a specific version instead, put a `Release-As: 2.0.0` footer in a commit message on `main`. The settings are in [`release-please-config.json`](release-please-config.json).
+
+GitHub doesn't run workflows for pull requests opened with the default `GITHUB_TOKEN`, so the release pull request shows no CI checks. Its content is only the version bump and changelog, and `main` is checked again after the merge, before anything is published. If branch protection requires the checks, add a `RELEASE_PLEASE_TOKEN` repository secret (a fine-grained personal access token with read and write access to contents and pull requests on this repository) and the workflow uses it instead. With the default token, also turn on "Allow GitHub Actions to create and approve pull requests" under Settings → Actions → General, or release-please can't open the pull request.
+
+npm authentication uses trusted publishing (OIDC), so no token is stored once it's set up. On npmjs.com, open the package's settings and add a trusted publisher: GitHub Actions, user `Nat1anWasTaken`, repository `synced-lyrics`, workflow `release.yml`. Until then, an `NPM_TOKEN` repository secret (an npm granular access token with publish rights) is used instead. Delete it once trusted publishing works.
