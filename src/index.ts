@@ -5,3 +5,8 @@ export type { Lyrics, LyricLine, LyricSyllable, LyricsInput, LyricLineInput, Lin
 export { DEFAULT_FONT_FAMILY } from './core/styles.js';
 export * as constants from './core/constants.js';
 export { AmLyricsElement, defineAmLyrics } from './element.js';
+export { AmIconButtonElement, defineAmIconButton } from './icon-button.js';
+export { ICONS, defineIcon, roundedPolygon } from './core/icons.js';
+export { AmProgressElement, defineAmProgress, formatTime } from './progress.js';
+export type { ScrubDetail } from './progress.js';
+export { AmCoverElement, defineAmCover } from './cover.js';

@@ -1,7 +1,7 @@
 {
   "name": "synced-lyrics",
   "version": "1.0.0",
-  "description": "Apple Music style time-synced lyrics (word fill, spring scrolling, blur, interlude dots) as a framework-agnostic web component, with React and Svelte bindings.",
+  "description": "Apple Music style time-synced lyrics (word fill, spring scrolling, blur, interlude dots), transport buttons, progress bar and artwork as framework-agnostic web components, with React and Svelte bindings.",
   "keywords": [
     "lyrics",
     "synced-lyrics",
@@ -12,7 +12,9 @@
     "custom-element",
     "react",
     "svelte",
-    "apple-music"
+    "apple-music",
+    "progress-bar",
+    "artwork"
   ],
   "author": "Nat1anWasTaken",
   "license": "MIT",
@@ -38,6 +40,18 @@
     "./element": {
       "types": "./dist/types/element.d.ts",
       "default": "./dist/element.js"
+    },
+    "./icon-button": {
+      "types": "./dist/types/icon-button.d.ts",
+      "default": "./dist/icon-button.js"
+    },
+    "./progress": {
+      "types": "./dist/types/progress.d.ts",
+      "default": "./dist/progress.js"
+    },
+    "./cover": {
+      "types": "./dist/types/cover.d.ts",
+      "default": "./dist/cover.js"
     },
     "./react": {
       "types": "./dist/types/bindings/react.d.ts",
