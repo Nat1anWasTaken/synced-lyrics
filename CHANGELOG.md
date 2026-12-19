@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.0](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v2.0.0...v2.1.0) (2026-12-19)
+
+
+### Features
+
+* favourite and more buttons beside the song name ([cb9da52](https://github.com/Nat1anWasTaken/synced-lyrics/commit/cb9da5265d65fd595e9b67ac2d1e6f1666ce2b14))
+* song name and artist component ([f2c2c2c](https://github.com/Nat1anWasTaken/synced-lyrics/commit/f2c2c2c4cc7676c5c893a28bf04b94697ae9174f))
+
 ## [2.0.0](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v1.0.0...v2.0.0) (2026-12-19)
 
 
