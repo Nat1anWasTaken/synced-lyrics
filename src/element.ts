@@ -16,7 +16,7 @@ const HOST_STYLE = `
  * `<am-lyrics>`: Apple Music style synced lyrics.
  *
  * Attributes: `src` (URL of LRC / TTML / JSON), `autoplay`, `time`,
- * `interlude-min-gap`, `time-offset`, `no-seek-on-click`.
+ * `interlude-min-gap`, `time-offset`, `no-seek-on-click`, `no-translation`.
  * Properties: `lyrics`, `media`, `currentTime`, `playing`, `playbackRate`.
  * Methods: `play()`, `pause()`, `seek(t)`, `syncTime(t, playing?)`, `appendLines(lines)`.
  * Events: `lineclick` (cancelable; detail `{ index, line, time }`), `activechange` (detail `{ index, time }`).
@@ -25,14 +25,14 @@ const HOST_STYLE = `
  * `--am-lyrics-font-weight`, `--am-lyrics-color`, `--am-lyrics-blend-mode`,
  * `--am-lyrics-min-font-size`, `--am-lyrics-max-font-size`, `--am-lyrics-max-line-width`,
  * `--am-lyrics-anchor`, `--am-lyrics-fade-top`, `--am-lyrics-fade-bottom`,
- * `--am-lyrics-padding-inline`, `--am-lyrics-letter-spacing`.
+ * `--am-lyrics-padding-inline`, `--am-lyrics-letter-spacing`, `--am-lyrics-translation-font-weight`.
  */
 /** On the server (SSR) there is no HTMLElement; a stand-in keeps imports from throwing. */
 const BaseElement: typeof HTMLElement =
   typeof HTMLElement !== 'undefined' ? HTMLElement : (class {} as unknown as typeof HTMLElement);
 
 export class AmLyricsElement extends BaseElement {
-  static readonly observedAttributes = ['src', 'autoplay', 'time', 'interlude-min-gap', 'time-offset', 'no-seek-on-click', 'font-family'];
+  static readonly observedAttributes = ['src', 'autoplay', 'time', 'interlude-min-gap', 'time-offset', 'no-seek-on-click', 'no-translation', 'font-family'];
 
   readonly renderer: LyricsRenderer;
   private _lyrics: LyricsInput | null = null;
@@ -64,6 +64,7 @@ export class AmLyricsElement extends BaseElement {
       interludeMinGap: num('interlude-min-gap'),
       timeOffset: num('time-offset'),
       seekOnClick: !this.hasAttribute('no-seek-on-click'),
+      showTranslation: !this.hasAttribute('no-translation'),
     };
   }
 

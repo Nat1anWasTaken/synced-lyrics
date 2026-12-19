@@ -36,6 +36,11 @@ import {
   ROW_HEIGHT_EM,
   STAGGER,
   STATE_DURATION,
+  TRANSLATION_ACTIVE_ALPHA,
+  TRANSLATION_FADE,
+  TRANSLATION_GAP_EM,
+  TRANSLATION_ROW_HEIGHT_EM,
+  TRANSLATION_SHOW_DURATION,
   UNSUNG_ALPHA,
   blurSigmaEm,
   springFor,
@@ -70,6 +75,8 @@ export interface RendererOptions {
    * Default true. Falls back to per-frame updates when false or unsupported.
    */
   compositor?: boolean;
+  /** Show lines' translations (`LyricLine.translation`) under them. Default true. */
+  showTranslation?: boolean;
 }
 
 export interface LineClickDetail {
@@ -115,6 +122,19 @@ interface Word {
   end: number;
 }
 
+/** A line's translation row. Its brightness follows media time, like a word fill. */
+interface Translation {
+  /** Row element; shown or hidden with `showTranslation`, faded in when turned on. */
+  el: HTMLElement;
+  /** Text element whose opacity carries the unsung → active brightening. */
+  t: HTMLElement;
+  /** Height of the row including its gap above, in px (measured, or estimated until then). */
+  height: number;
+  /** Last opacity written by the per-frame path (NaN: none). */
+  o: number;
+  anims: TimedAnim[];
+}
+
 interface Item {
   kind: 'line' | 'interlude';
   line: LyricLine | null;
@@ -135,6 +155,7 @@ interface Item {
   /** All segments of `words` and `bgWords`, in order. */
   segs: Segment[];
   bgEl: HTMLElement | null;
+  tr: Translation | null;
   dots: HTMLElement[];
   synced: boolean;
   height: number;
@@ -349,6 +370,7 @@ export class LyricsRenderer extends EventTarget {
       now: options.now ?? defaultNow,
       autoFrame: options.autoFrame ?? true,
       compositor: options.compositor ?? true,
+      showTranslation: options.showTranslation ?? true,
     };
     const doc = (container as Node).ownerDocument ?? document;
     this.element = doc.createElement('div');
@@ -358,7 +380,7 @@ export class LyricsRenderer extends EventTarget {
     style.textContent = STYLES;
     this.dynStyle = doc.createElement('style');
     this.viewport = doc.createElement('div');
-    this.viewport.className = 'aml-viewport';
+    this.viewport.className = 'aml-viewport' + (this.opts.showTranslation ? '' : ' aml-no-tr');
     this.viewport.setAttribute('part', 'viewport');
     this.highlight = doc.createElement('div');
     this.highlight.className = 'aml-highlight';
@@ -469,9 +491,47 @@ export class LyricsRenderer extends EventTarget {
   }
   setOptions(o: RendererOptions): void {
     const rebuild = o.interludeMinGap != null && o.interludeMinGap !== this.opts.interludeMinGap;
+    const toggleTr = o.showTranslation != null && o.showTranslation !== this.opts.showTranslation;
     Object.assign(this.opts, Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)));
     if (rebuild) this.build();
+    else if (toggleTr) this.toggleTranslations();
     this.kick();
+  }
+
+  /**
+   * Show or hide translations in place. Lines spring to their new places
+   * from wherever they are (the active line stays put), and translations that
+   * appear fade in on the compositor while their lines move apart.
+   */
+  private toggleTranslations(): void {
+    const show = this.opts.showTranslation;
+    this.viewport.classList.toggle('aml-no-tr', !show);
+    for (const it of this.items) {
+      const tr = it.tr;
+      if (!tr) continue;
+      // Lines that aren't re-measured right away keep an estimate that's off by just this row.
+      // (Lines never laid out have no estimate yet; `measure` makes one with or without it.)
+      if (it.height) {
+        const d = show ? tr.height : -tr.height;
+        it.height += d;
+        it.heightWithBg += d;
+      }
+      // The active line's fill is rebuilt (seamlessly, from the clock) with or without its translation.
+      if (it.fill) {
+        this.dropLineAnims(it);
+        tr.o = Number.NaN;
+        tr.t.style.opacity = '';
+      }
+      if (show && !it.hidden && !this.reducedMotion) {
+        // Wall-clock fade, not tied to media time; finishes on its own.
+        tr.el.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: TRANSLATION_SHOW_DURATION * 1000,
+          easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)',
+        });
+      }
+    }
+    this.snapNextLayout = false;
+    this.invalidateLayout();
   }
   /** Index of the active item in `lines` (interludes excluded), or -1. */
   get activeLineIndex(): number {
@@ -523,6 +583,11 @@ export class LyricsRenderer extends EventTarget {
       ...lines.map((l) => {
         const li = doc.createElement('li');
         li.textContent = l.syllables.length ? l.syllables.map((s) => s.text).join('') : l.text ?? '';
+        if (l.translation) {
+          const tr = doc.createElement('div');
+          tr.textContent = l.translation;
+          li.append(tr);
+        }
         return li;
       }),
     );
@@ -572,6 +637,7 @@ export class LyricsRenderer extends EventTarget {
       bgWords: [],
       segs: [],
       bgEl: null,
+      tr: null,
       dots,
       synced: true,
       height: 0,
@@ -601,6 +667,20 @@ export class LyricsRenderer extends EventTarget {
       synced ? line.syllables : tokenize(line.text ?? '').map((text) => ({ text, start: line.start, end: line.start })),
       true,
     );
+    // Under the main text, above the background vocals: those appear only while the line is
+    // active, and the translation then stays where it is.
+    let tr: Translation | null = null;
+    if (line.translation) {
+      const row = doc.createElement('div');
+      row.className = 'aml-tr';
+      const t = doc.createElement('div');
+      t.className = 'aml-tr-t';
+      t.textContent = line.translation;
+      row.append(t);
+      el.append(row);
+      el.classList.add('aml-translated');
+      tr = { el: row, t, height: 0, o: Number.NaN, anims: [] };
+    }
     let bgEl: HTMLElement | null = null;
     let bgWords: Word[] = [];
     if (line.background?.length) {
@@ -631,6 +711,7 @@ export class LyricsRenderer extends EventTarget {
       bgWords,
       segs: [...words, ...bgWords].flatMap((w) => w.segments),
       bgEl,
+      tr,
       dots: [],
       synced,
       height: 0,
@@ -796,15 +877,17 @@ export class LyricsRenderer extends EventTarget {
         continue;
       }
       it.gap = LINE_GAP_EM * this.em;
+      if (it.tr) it.tr.height = it.tr.height ? it.tr.height * k : (TRANSLATION_GAP_EM + TRANSLATION_ROW_HEIGHT_EM) * this.em;
       if (it.height) {
         // Estimate until measured: same rows, new font size.
         it.height *= k;
         it.heightWithBg *= k;
       } else {
-        it.height = it.heightWithBg = (it.el.classList.contains('aml-romanized') ? ROMAN_ROW_HEIGHT_EM : ROW_HEIGHT_EM) * this.em;
+        it.height = it.heightWithBg =
+          (it.el.classList.contains('aml-romanized') ? ROMAN_ROW_HEIGHT_EM : ROW_HEIGHT_EM) * this.em + (it.tr && this.opts.showTranslation ? it.tr.height : 0);
       }
       it.stale = true;
-      for (const seg of it.segs) this.dropAnims(seg.anims);
+      this.dropLineAnims(it);
     }
     this.measuredEm = this.em;
     this.needsLayout = false;
@@ -850,15 +933,15 @@ export class LyricsRenderer extends EventTarget {
       it.heightWithBg = it.el.getBoundingClientRect().height;
       // Background vocals are measured while shown (collapsed they have no width).
       for (const seg of it.segs) this.measureSegment(seg);
+      // Hidden translations keep their last height, for when they're turned back on.
+      if (it.tr && this.opts.showTranslation) it.tr.height = it.tr.el.getBoundingClientRect().height + TRANSLATION_GAP_EM * this.em;
     }
     for (const it of lines) if (it.bgEl) it.el.classList.add('aml-collapsed');
     for (const it of lines) it.height = it.bgEl ? it.el.getBoundingClientRect().height : it.heightWithBg;
     // Writes.
     for (const it of lines) {
-      for (const seg of it.segs) {
-        this.dropAnims(seg.anims);
-        seg.m.style.setProperty('--w', `${seg.width.toFixed(3)}px`);
-      }
+      this.dropLineAnims(it);
+      for (const seg of it.segs) seg.m.style.setProperty('--w', `${seg.width.toFixed(3)}px`);
       it.el.classList.remove('aml-meas');
       if (it.bgEl) it.el.classList.toggle('aml-collapsed', !it.fill);
       it.stale = false;
@@ -1096,6 +1179,23 @@ export class LyricsRenderer extends EventTarget {
     list.length = 0;
   }
 
+  /** Drop the media-timed animations of a line's words and translation. */
+  private dropLineAnims(it: Item): void {
+    for (const seg of it.segs) if (seg.anims.length) this.dropAnims(seg.anims);
+    if (it.tr?.anims.length) this.dropAnims(it.tr.anims);
+  }
+
+  /**
+   * Opacity of a line's translation text at media time `t` while the line is
+   * active: the unsung level until the line starts, then an ease-out to the
+   * active level.
+   */
+  private trAlpha(it: Item, t: number): number {
+    const dur = Math.max(Math.min(TRANSLATION_FADE, it.end - it.start), 1e-3);
+    const u = Math.min(1, Math.max(0, (t - it.start) / dur));
+    return UNSUNG_ALPHA + (TRANSLATION_ACTIVE_ALPHA - UNSUNG_ALPHA) * easeOutCubic(u);
+  }
+
   /** Align every compositor animation with the clock (after play, pause, seek, rate change, stalls). */
   private resync = (): void => {
     if (this.wakeTimer) {
@@ -1166,11 +1266,11 @@ export class LyricsRenderer extends EventTarget {
     const liftPx = this.reducedMotion ? 0 : LIFT_EM * this.em;
     const playing = this.clock.isPlaying();
     const rate = this.playbackRate || 1;
-    type FillTrack = { el: HTMLElement; prop: string; fmt: (v: number) => string; digits: number; tr: Track; seg: Segment };
+    type FillTrack = { el: HTMLElement; prop: string; fmt: (v: number) => string; digits: number; tr: Track; owner: TimedAnim[] };
     const tracks: FillTrack[] = [];
+    this.dropLineAnims(it);
     for (const w of it.words.concat(it.bgWords)) {
       for (const s of w.segments) {
-        this.dropAnims(s.anims);
         // Static styles from while paused give way to the animations.
         s.p = Number.NaN;
         s.lift = Number.NaN;
@@ -1180,16 +1280,28 @@ export class LyricsRenderer extends EventTarget {
         if (!pts.length) continue;
         const edge: Track = { times: pts.map((q) => q[0]), values: pts.map((q) => q[1]) };
         const back: Track = { times: edge.times, values: edge.values.map((v) => -v) };
-        tracks.push({ el: s.m, prop: 'transform', fmt: (v) => `translate3d(${v}px,0,0)`, digits: 3, tr: edge, seg: s });
-        tracks.push({ el: s.t, prop: 'transform', fmt: (v) => `translate3d(${v}px,0,0)`, digits: 3, tr: back, seg: s });
+        tracks.push({ el: s.m, prop: 'transform', fmt: (v) => `translate3d(${v}px,0,0)`, digits: 3, tr: edge, owner: s.anims });
+        tracks.push({ el: s.t, prop: 'transform', fmt: (v) => `translate3d(${v}px,0,0)`, digits: 3, tr: back, owner: s.anims });
         if (s.lifts && it.synced && liftPx > 0) {
           // The lift is a smoothed ramp: sample it to within 0.002 px.
           const l0 = w.start;
           const l1 = w.end + 6 * LIFT_TAU;
           const lift = sampleTrack(l0, l1, 1 / 240, (x, o, k) => (o[k] = -liftPx * smoothRamp(x, w.start, w.end, LIFT_TAU)), LIFT_TOL);
-          tracks.push({ el: s.m, prop: 'translate', fmt: (v) => `0px ${v}px`, digits: 4, tr: lift, seg: s });
+          tracks.push({ el: s.m, prop: 'translate', fmt: (v) => `0px ${v}px`, digits: 4, tr: lift, owner: s.anims });
         }
       }
+    }
+    // A hidden translation gets no animation: in a display:none subtree it can't run on the
+    // compositor, and Chrome would then service it on the main thread every frame.
+    const trn = this.opts.showTranslation ? it.tr : null;
+    if (trn && tracks.length) {
+      // In the line's shared span like the fills, so it starts and ends with them.
+      trn.o = Number.NaN;
+      trn.t.style.opacity = '';
+      const t0 = it.start;
+      const t1 = t0 + Math.max(Math.min(TRANSLATION_FADE, it.end - it.start), 1e-3);
+      const op = sampleTrack(t0, t1, 1 / 240, (x, o, k) => (o[k] = this.trAlpha(it, x)), OPACITY_TOL);
+      tracks.push({ el: trn.t, prop: 'opacity', fmt: (v) => `${v}`, digits: 4, tr: op, owner: trn.anims });
     }
     if (!tracks.length) return;
     let L0 = Infinity;
@@ -1201,7 +1313,7 @@ export class LyricsRenderer extends EventTarget {
     L1 = Math.max(L1, L0 + 1e-3);
     for (const f of tracks) {
       const ta = this.trackAnim(animateCurve(f.el, f.prop, f.fmt, f.digits, f.tr, 1, 0, L0, L1, 'both'), L0);
-      f.seg.anims.push(ta);
+      f.owner.push(ta);
       this.syncAnim(ta, t, playing, rate);
     }
   }
@@ -1346,8 +1458,13 @@ export class LyricsRenderer extends EventTarget {
       const w = it.words.concat(it.bgWords).find((ww) => ww.segments.includes(s))!;
       return s.anims.length ? liftPx * smoothRamp(t, w.start, w.end, LIFT_TAU) : 0;
     });
+    this.dropLineAnims(it);
+    if (it.tr) {
+      // Back to plain white with the line at once, like the sung words.
+      it.tr.o = Number.NaN;
+      it.tr.t.style.opacity = '';
+    }
     for (const s of segs) {
-      this.dropAnims(s.anims);
       s.p = Number.NaN;
       s.lift = Number.NaN;
       s.m.style.transform = '';
@@ -1441,7 +1558,7 @@ export class LyricsRenderer extends EventTarget {
         if (it.anims.length) this.dropAnims(it.anims);
         this.renderDots(it, t, em);
       } else if (it.fill) {
-        for (const sg of it.segs) if (sg.anims.length) this.dropAnims(sg.anims);
+        this.dropLineAnims(it);
         this.renderFill(it, t);
       } else if (it.liftDecay) busy = this.renderLiftDecay(it, now) || busy;
     }
@@ -1608,6 +1725,14 @@ export class LyricsRenderer extends EventTarget {
         s.lift = lift;
         s.m.style.transform = `translate3d(${p.toFixed(2)}px,${(-lift).toFixed(2)}px,0)`;
         s.t.style.transform = `translate3d(${(-p).toFixed(2)}px,0,0)`;
+      }
+    }
+    const tr = this.opts.showTranslation ? it.tr : null;
+    if (tr) {
+      const o = this.trAlpha(it, t);
+      if (!(Math.abs(o - tr.o) < 1 / 2048)) {
+        tr.o = o;
+        tr.t.style.opacity = o.toFixed(4);
       }
     }
   }

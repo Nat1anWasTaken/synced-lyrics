@@ -25,11 +25,12 @@
   /** @type {number | undefined} */
   export let timeOffset = undefined;
   export let seekOnClick = true;
+  export let showTranslation = true;
 
   /** @type {import('./index.js').AmLyricsElement} */
   export let element = undefined;
 
-  $: if (element) element.renderer.setOptions({ interludeMinGap, timeOffset, seekOnClick });
+  $: if (element) element.renderer.setOptions({ interludeMinGap, timeOffset, seekOnClick, showTranslation });
   $: if (element) element.lyrics = lyrics;
   $: if (element) element.media = media;
   $: if (element && currentTime != null) element.currentTime = currentTime;

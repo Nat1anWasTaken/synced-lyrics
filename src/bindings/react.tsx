@@ -24,6 +24,8 @@ export interface AmLyricsProps {
   interludeMinGap?: number;
   timeOffset?: number;
   seekOnClick?: boolean;
+  /** Show lines' translations under them. Default true. */
+  showTranslation?: boolean;
   /** Font stack, e.g. `'"Inter", sans-serif'`. Defaults to SF Pro / PingFang, then Noto Sans. */
   fontFamily?: string;
   /**
@@ -58,10 +60,10 @@ export const AmLyrics = forwardRef<AmLyricsElement, AmLyricsProps>(function AmLy
     };
   }, []);
 
-  const { lyrics, media, currentTime, playing, playbackRate, interludeMinGap, timeOffset, seekOnClick } = props;
+  const { lyrics, media, currentTime, playing, playbackRate, interludeMinGap, timeOffset, seekOnClick, showTranslation } = props;
   useEffect(() => {
-    el.current!.renderer.setOptions({ interludeMinGap, timeOffset, seekOnClick });
-  }, [interludeMinGap, timeOffset, seekOnClick]);
+    el.current!.renderer.setOptions({ interludeMinGap, timeOffset, seekOnClick, showTranslation });
+  }, [interludeMinGap, timeOffset, seekOnClick, showTranslation]);
   useEffect(() => {
     el.current!.lyrics = lyrics ?? null;
   }, [lyrics]);

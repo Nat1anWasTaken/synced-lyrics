@@ -66,6 +66,7 @@
   </div>
   <div class="tools">
     <button id="next-cover">Next cover</button>
+    <button id="translation" aria-pressed="true">Translation: on</button>
     <label class="button">Choose image…<input id="file" type="file" accept="image/*" /></label>
     <code id="cover"></code>
   </div>
@@ -100,6 +101,13 @@
     bg.addEventListener('error', (e) => (coverLabel.textContent = String(e.detail.error)));
     showCover();
     document.getElementById('next-cover').onclick = showCover;
+    const trButton = document.getElementById('translation');
+    trButton.onclick = () => {
+      const on = !lyrics.hasAttribute('no-translation');
+      lyrics.toggleAttribute('no-translation', on);
+      trButton.textContent = `Translation: ${on ? 'off' : 'on'}`;
+      trButton.setAttribute('aria-pressed', String(!on));
+    };
     let fileUrl = '';
     const showFile = (file) => {
       if (!file || !file.type.startsWith('image/')) return;

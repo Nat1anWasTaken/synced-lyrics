@@ -49,6 +49,7 @@ el.addEventListener('lineclick', (e) => console.log(e.detail)); // { index, line
 | `interlude-min-gap` | Gap in seconds that shows the breathing dots (default 4) |
 | `time-offset` | Seconds added to the clock (positive shows lyrics earlier) |
 | `no-seek-on-click` | Clicking a line only fires `lineclick` |
+| `no-translation` | Hide lines' translations (shown by default when the lyrics have them) |
 | `font-family` | Shortcut for `--am-lyrics-font-family` |
 
 Properties: `lyrics`, `media`, `currentTime`, `playing`, `playbackRate`, `activeLineIndex`, `renderer`.
@@ -70,7 +71,7 @@ import { AmLyrics } from 'synced-lyrics/react';
 />
 ```
 
-Props: `lyrics`, `media`, `currentTime`, `playing`, `autoplay`, `playbackRate`, `interludeMinGap`, `timeOffset`, `seekOnClick`, `fontFamily`, `fontSize`, `className`, `style`, `onLineClick`, `onActiveChange`. The ref is the `<am-lyrics>` element.
+Props: `lyrics`, `media`, `currentTime`, `playing`, `autoplay`, `playbackRate`, `interludeMinGap`, `timeOffset`, `seekOnClick`, `showTranslation`, `fontFamily`, `fontSize`, `className`, `style`, `onLineClick`, `onActiveChange`. The ref is the `<am-lyrics>` element.
 
 ### Svelte
 
@@ -227,7 +228,7 @@ In Svelte (and anywhere else) use the elements directly: `<am-icon-button icon={
 
 Pass a string (auto-detected) or the JSON model.
 
-- **TTML** as served by Apple Music: `<p>` per line, `<span>` per syllable, whitespace between spans marks word boundaries, `ttm:agent` picks the singer (the second agent is right-aligned), `ttm:role="x-bg"` marks background vocals, and `<transliteration>` metadata becomes romanization.
+- **TTML** as served by Apple Music: `<p>` per line, `<span>` per syllable, whitespace between spans marks word boundaries, `ttm:agent` picks the singer (the second agent is right-aligned), `ttm:role="x-bg"` marks background vocals, `<transliteration>` metadata becomes romanization, and the first `<translation>` in the metadata (or a `ttm:role="x-translation"` span in the line) becomes the line's translation.
 - **LRC**, line-synced (`[mm:ss.xx]text`) or word-synced (`<mm:ss.xx>word`), with `[offset:±ms]`. Prefix a line's text with `v2:` to right-align it.
 - **JSON**:
 
@@ -243,6 +244,7 @@ Pass a string (auto-detected) or the JSON model.
         { text: 'way', start: 13.0, end: 13.6 },
       ],
       background: [{ text: 'away', start: 13.0, end: 13.6 }],   // optional background vocals
+      translation: '逃不掉',            // optional: shown in smaller type under the line
     },
     {
       start: 20, end: 22,
@@ -300,6 +302,7 @@ To pin the size, set `--am-lyrics-font-size` (or the `fontSize` prop): `34px` gi
 | `--am-lyrics-padding-inline` | `0.95em` | |
 | `--am-lyrics-letter-spacing` | `0.0074em` | |
 | `--am-lyrics-hangul-baseline-shift` | `-0.018em` | |
+| `--am-lyrics-translation-font-weight` | `600` | |
 
 The component is transparent. Put it over a background: [`<am-lyrics-background>`](#background) makes Apple Music's flowing one from the album art, or use your own (gradient, image). The additive blend needs something behind it to light up.
 
@@ -412,7 +415,9 @@ All values are measured from the recordings unless marked otherwise.
 - **Interlude dots.** Shown for gaps of 4 s or more (the threshold is an assumption; the recordings only show the intro). The three dots breathe between 10.9 and 14.5 pt on a 4.3 s cycle and fill one after another. They swell, shrink to 65 % and fade before handing over to the next line 0.42 s before it starts. Position and size match within 1 device px, brightness within 0.05.
 - **Interaction.** Pressing a line shows a rounded highlight; releasing seeks to that line. Scrolling by wheel or touch clears all blur, and auto-follow resumes after 3 s idle (the idle time is an estimate).
 
-Background vocals are implemented and fill as they're sung, but don't appear in the recordings, so their size and timing are not measured. Apple's emphasis effect for long held words also doesn't appear, so it isn't implemented.
+Background vocals are implemented and fill as they're sung, but don't appear in the recordings, so their size and timing are not measured.
+
+Translations aren't in the recordings either, so their look is an estimate in the same visual language, not a measurement. A line's translation sits under its main text (and romanization) and above its background vocals, in the romanization's type (SF Pro Semibold 20 pt), 6 pt below the last row, wrapping at 25 pt. It moves, scales and blurs with its line. It has no timing of its own: in the active line it waits at the unsung level (0.337 × white), brightens to 0.6 × white over the first 0.5 s of the line (ease-out cubic; shorter lines brighten faster), and drops back with the sung words when the line hands over. Turning translations on or off springs the lines to their new places around the active line, which stays put, while the translations that appear fade in over 0.35 s. Apple's emphasis effect for long held words also doesn't appear, so it isn't implemented.
 
 ### Controls
 
@@ -449,7 +454,7 @@ The controls were checked the same way. The test page puts them where they are o
 Every animation the component shows is drawn by the GPU compositor, so it runs at the display's refresh rate (120 Hz, 144 Hz and up) however busy the page's main thread is. The main thread only wakes when a line changes.
 
 - **Line motion.** Each line's spring, scale, opacity and blur are worked out in closed form (`src/core/spring.ts`). At a line change, each one is sampled from now until it settles and turned into a Web Animation on the line's `translate`, `scale`, `opacity` and `filter`. The samples are reduced to the fewest points whose straight-line interpolation stays within 0.01 px (scale 2 × 10⁻⁵, opacity 1/2048) of the curve, and they travel as a CSS `linear()` easing function rather than as keyframes, which makes the animations several times cheaper to create. Browsers without `linear()` get the same points as keyframes.
-- **Word fill, lift and dots.** The word sweep is a mask that moves right while the text inside moves left by the same amount, so only transforms change and nothing repaints. While a line is sung, its fills, lifts and the interlude dots are compositor animations timed to media time, pinned to the document timeline at the instant the clock was read. While paused they become plain styles, written exactly as the per-frame path writes them.
+- **Word fill, lift and dots.** The word sweep is a mask that moves right while the text inside moves left by the same amount, so only transforms change and nothing repaints. While a line is sung, its fills, lifts, its translation's brightening and the interlude dots are compositor animations timed to media time, pinned to the document timeline at the instant the clock was read. A hidden translation gets no animation (in a `display: none` subtree it couldn't run on the compositor). While paused they become plain styles, written exactly as the per-frame path writes them.
 - **Spreading the work.** Lines further down start moving 50 ms after the line above. Each line's spring is handed to the compositor just before it starts, and a line's fill just before it's sung, so a line change is split over several short tasks instead of one long one.
 - **Resizing.** Line heights and syllable positions are measured lazily: after a resize or font-size change, only the lines within about a screen of the view are laid out. The rest keep their old size scaled to the new font until they come near. Measuring happens in the resize observer callback, before paint, so the lyrics keep up with their box in the same frame.
 - Paused and between line changes, nothing runs. Off-screen lines are `display: none`.

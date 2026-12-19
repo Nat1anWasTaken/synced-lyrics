@@ -53,3 +53,16 @@ test('strings are auto-detected', () => {
   assert.equal(normalizeLyrics('[00:01.00]x').lines.length, 1);
   assert.equal(normalizeLyrics('{"lines":[{"start":1,"text":"x"}]}').lines.length, 1);
 });
+
+test('JSON model: translations are kept, trimmed, and blank ones dropped', () => {
+  const { lines } = normalizeLyrics({
+    lines: [
+      { start: 1, text: 'a', translation: '  一  ' },
+      { start: 2, text: 'b', translation: '   ' },
+      { start: 3, text: 'c' },
+    ],
+  });
+  assert.equal(lines[0].translation, '一');
+  assert.equal(lines[1].translation, undefined);
+  assert.equal(lines[2].translation, undefined);
+});

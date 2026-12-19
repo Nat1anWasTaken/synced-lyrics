@@ -39,19 +39,20 @@ export function roman(start, end, pairs, extra = {}) {
 
 export const SAMPLE = {
   lines: [
-    line(6.2, 9.4, 'We fol|ded our names in|to pa|per lan|terns'),
-    line(9.6, 12.4, 'and let the ri|ver car|ry them a|way'),
-    line(12.7, 15.9, 'I watched the light go un|der the bridge', { align: 'end' }),
-    line(16.0, 18.6, 'and won|dered where the qui|et goes', { align: 'end' }),
-    roman(19.0, 22.2, [['우리는', 'u ri neun'], ['아직', 'a jik'], ['여기', 'yeo gi'], ['있어', 'it eo']]),
-    roman(22.4, 25.2, [['조용한', 'jo yong han'], ['밤에', 'bam e']]),
+    line(6.2, 9.4, 'We fol|ded our names in|to pa|per lan|terns', { translation: '我們把名字折進紙燈籠裡' }),
+    line(9.6, 12.4, 'and let the ri|ver car|ry them a|way', { translation: '讓河水把它們帶走' }),
+    line(12.7, 15.9, 'I watched the light go un|der the bridge', { align: 'end', translation: '我看著燈光沒入橋下' }),
+    line(16.0, 18.6, 'and won|dered where the qui|et goes', { align: 'end', translation: '想著寂靜會去向何方' }),
+    roman(19.0, 22.2, [['우리는', 'u ri neun'], ['아직', 'a jik'], ['여기', 'yeo gi'], ['있어', 'it eo']], { translation: 'We are still here' }),
+    roman(22.4, 25.2, [['조용한', 'jo yong han'], ['밤에', 'bam e']], { translation: 'On a quiet night' }),
     line(25.6, 28.8, 'Hold on, hold on', {
       background: line(27.2, 28.6, 'hold on').syllables,
+      translation: '撐住，再撐一下',
     }),
-    line(29.0, 33.6, 'the night is long but we are lon|ger'),
+    line(29.0, 33.6, 'the night is long but we are lon|ger', { translation: '夜很長，但我們更長久' }),
     // A long gap: the three dots breathe here.
-    line(40.5, 43.2, 'Morn|ing finds us on the shore'),
-    { start: 43.6, end: 46.4, syllables: [...'我們還在這裡'].map((ch, i) => ({ text: ch, start: 43.6 + i * 0.4, end: 44.0 + i * 0.4 })) },
+    line(40.5, 43.2, 'Morn|ing finds us on the shore', { translation: '清晨在岸邊找到了我們' }),
+    { start: 43.6, end: 46.4, syllables: [...'我們還在這裡'].map((ch, i) => ({ text: ch, start: 43.6 + i * 0.4, end: 44.0 + i * 0.4 })), translation: 'We are still here' },
     line(46.8, 50.2, 'count|ing all the lights that made it home'),
     line(50.6, 53.0, 'made it home', { align: 'end' }),
   ],
