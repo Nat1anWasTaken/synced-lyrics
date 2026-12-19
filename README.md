@@ -156,6 +156,33 @@ Every control's lengths are the phone's pt multiplied by `--am-unit` (default `1
 
 Write your own layout's lengths in the same unit (`calc(32 * var(--am-unit))` is 32 pt) so they scale too. The demo (`npm run dev`, then open `/demo/`) has phone, tablet and desktop presets that use this, with every measurement in its CSS.
 
+### Hiding the controls when idle: `watchIdle`
+
+In Apple Music's full-screen player the controls get out of the way while you listen. `watchIdle(element)` sets an `idle` attribute on the player when the pointer hasn't moved for 3 s, as soon as the pointer leaves it, or when the window loses focus or is hidden. Moving the pointer, pressing a key or tapping clears it. It never goes idle while a button or the progress bar is held, or while a control has keyboard focus. Your CSS decides what hides and what moves:
+
+```js
+import { watchIdle } from 'synced-lyrics';
+const idle = watchIdle(player, { timeout: 3000 }); // idle.idle, idle.wake(), idle.stop()
+```
+
+```css
+/* Fade each control on its own element: opacity or a transform on a wrapper would isolate the plus-lighter blend. */
+.player am-progress, .player .transport am-icon-button { transition: opacity 0.35s ease 0.1s, visibility 0s; }
+.player[idle] am-progress, .player[idle] .transport am-icon-button {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.35s ease, visibility 0s 0.35s;
+}
+/* Slide what remains to the middle of the column; --idle-shift is half the height the controls took. */
+.player am-cover, .player am-song-info { transition: translate 0.7s cubic-bezier(0.4, 0, 0.2, 1); }
+.player[idle] am-cover, .player[idle] am-song-info { translate: 0 var(--idle-shift); }
+/* Let the song name run over the faded buttons to the column's end; the buttons keep their place, so it just grows. */
+.player am-song-info { transition: translate 0.7s cubic-bezier(0.4, 0, 0.2, 1), margin-right 0.7s cubic-bezier(0.4, 0, 0.2, 1); }
+.player[idle] .song am-song-info { margin-right: calc(-1 * var(--idle-widen)); }
+.player[idle] { cursor: none; }
+```
+
+The demo's desktop preset does this, and measures `--idle-shift` and `--idle-widen` (from where the song name ends to the progress bar's end) with a `ResizeObserver`.
+
 ### `<am-icon-button>`
 
 A transport button. Pressing it shows the lyric highlight as a circle around the glyph while the glyph sinks; releasing lets the circle widen and fade and the glyph spring back. When `icon` changes, for example in a `click` handler, the old glyph shrinks away and the new one springs in with a slight overshoot. If the icon changes while the button is held, the swap waits for the release, as it does on the phone.
