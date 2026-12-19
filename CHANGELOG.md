@@ -1,0 +1,19 @@
+# Changelog
+
+## [2.0.0](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v1.0.0...v2.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* the default font size is no longer a fixed 34px. It follows the component's box (34px × min(width / 402, height / 711), clamped to 16–128px), so it is unchanged only in a 402 × 711 view. Set `--am-lyrics-font-size: 34px` (or the `fontSize` prop) to keep the old size. The anchor and fade defaults are also capped at 25 % / 15 % / 30 % of the height.
+
+### Features
+
+* flowing album-art background component ([de9020a](https://github.com/Nat1anWasTaken/synced-lyrics/commit/de9020a721ca6c9387a554d230e590b96b721ee1))
+* fluid sizing and compositor-driven motion ([8d233ab](https://github.com/Nat1anWasTaken/synced-lyrics/commit/8d233ab7b942e0a17737ece8fc48e2e25a354521))
+* Now Playing transport buttons, progress bar and artwork ([7bf716f](https://github.com/Nat1anWasTaken/synced-lyrics/commit/7bf716f90b66c4a52a0b1db297dfeb04176b0348))
+
+
+### Bug Fixes
+
+* let lyrics blend with what is behind them ([fd90e1b](https://github.com/Nat1anWasTaken/synced-lyrics/commit/fd90e1b803b5f79cd357c58c1c737027f20c9663))
