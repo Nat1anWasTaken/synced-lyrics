@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v2.1.0...v2.1.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* stop lines jumping to their resting place for a frame at each line change ([d81f13a](https://github.com/Nat1anWasTaken/synced-lyrics/commit/d81f13af6cf96b8e7572c2002e2924943e72acf5))
+
 ## [2.1.0](https://github.com/Nat1anWasTaken/synced-lyrics/compare/v2.0.0...v2.1.0) (2026-12-19)
 
 
